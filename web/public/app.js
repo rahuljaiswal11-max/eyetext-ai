@@ -1,6 +1,12 @@
-// EyeText AI — Theme Toggle, Navigation, Benchmark Explorer, Corneal Lab & Real Browser OCR
+// Face & Corneal Vision Studio — Tabs, Benchmark Explorer, Glint-Masked Lab, SNR Burst & Real OCR
 
-// Theme toggle (White Dashboard default, persists across reloads)
+import {
+  enhanceAdaptiveContrast,
+  inpaintSpecularHotspots,
+  stackBurstFrames,
+} from "/cv_math.js";
+
+// Theme toggle (White Dashboard default)
 const themeBtn = document.getElementById("btnTheme");
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
@@ -11,18 +17,15 @@ let savedTheme = "light";
 try { savedTheme = localStorage.getItem("eyetext_theme") || "light"; } catch {}
 applyTheme(savedTheme);
 themeBtn?.addEventListener("click", () => {
-  const cur = document.documentElement.getAttribute("data-theme") || "light";
-  applyTheme(cur === "light" ? "dark" : "light");
+  applyTheme((document.documentElement.getAttribute("data-theme") || "light") === "light" ? "dark" : "light");
 });
 
-// Tab switching
+// Tabs
 function switchTab(name) {
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
 }
-document.querySelectorAll(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-});
+document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
 // Load verified benchmark results
 fetch("/media/benchmark_report.json")
@@ -43,9 +46,8 @@ fetch("/media/benchmark_report.json")
     function showCase(idx) {
       const c = data.results[idx];
       document.querySelectorAll(".case-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
-      const stem = c.filename.replace(/\.png$/, "");
-      imgEl.src = `/strips/${stem}.png`;
-      metaEl.textContent = `${c.filename}  •  GT: ${c.ground_truth || "<EMPTY>"}  •  Prediction: ${c.prediction || "<NONE>"}  •  Confidence: ${c.confidence.toFixed(1)}%  •  Variant: ${c.variant}`;
+      imgEl.src = `/strips/${c.filename.replace(/\.png$/, "")}.png`;
+      metaEl.textContent = `${c.filename} • GT: ${c.ground_truth || "<EMPTY>"} • Prediction: ${c.prediction || "<NONE>"} • Conf: ${c.confidence.toFixed(1)}% • Variant: ${c.variant}`;
     }
 
     data.results.forEach((c, idx) => {
@@ -70,7 +72,7 @@ fetch("/media/benchmark_report.json")
   })
   .catch(() => {});
 
-// Interactive Corneal Reflection Lab
+// Interactive Corneal Lab
 let uploadedImg = null;
 let blankMode = false;
 
@@ -102,15 +104,24 @@ function applyRadial(srcData, w, h, k1) {
   return dst;
 }
 
-function renderLab() {
+function updateLabSnr(singleSnr, stackedSnr, gainDb) {
+  document.getElementById("labSnrVal").textContent = `${gainDb >= 0 ? "+" : ""}${gainDb.toFixed(2)} dB`;
+  document.getElementById("labSnrSingle").textContent = `Frame #1 SNR: ${singleSnr.toFixed(2)} dB`;
+  document.getElementById("labSnrStacked").textContent = `6× Stack SNR: ${stackedSnr.toFixed(2)} dB`;
+  document.getElementById("labSnrFill").style.width = `${Math.max(0, Math.min(100, (gainDb / 10) * 100))}%`;
+}
+
+function renderLab(overrideUnwarpRgba = null) {
   const w = cIn.width, h = cIn.height;
   const k1 = parseFloat(document.getElementById("rngK1").value);
   const dist = parseFloat(document.getElementById("rngDist").value);
   const thresh = parseInt(document.getElementById("rngThresh").value, 10);
+  const useInpaint = document.getElementById("chkGlintInpaint").checked;
+  const useClahe = document.getElementById("chkClahe").checked;
   const mirrorIn = document.getElementById("chkMirror").checked;
   const unmirror = document.getElementById("chkUnmirror").checked;
   const gate = document.getElementById("chkGate").checked;
-  const text = (document.getElementById("labText").value || "HELLO").toUpperCase();
+  const text = (document.getElementById("labText").value || "AI LAB").toUpperCase();
 
   document.getElementById("valK1").textContent = k1.toFixed(2);
   document.getElementById("valDist").textContent = dist.toFixed(2);
@@ -120,32 +131,29 @@ function renderLab() {
   if (uploadedImg) {
     const scale = Math.min(w / uploadedImg.width, h / uploadedImg.height);
     const dw = uploadedImg.width * scale, dh = uploadedImg.height * scale;
-    ctxIn.fillStyle = "#0f172a";
-    ctxIn.fillRect(0, 0, w, h);
+    ctxIn.fillStyle = "#0f172a"; ctxIn.fillRect(0, 0, w, h);
     ctxIn.drawImage(uploadedImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
   } else {
-    ctxIn.fillStyle = "#3a302d";
-    ctxIn.fillRect(0, 0, w, h);
-    ctxIn.fillStyle = "#9c7c6d";
-    ctxIn.beginPath(); ctxIn.ellipse(w / 2, h / 2, 168, 108, 0, 0, Math.PI * 2); ctxIn.fill();
-    ctxIn.fillStyle = "#e6e4e0";
-    ctxIn.beginPath(); ctxIn.ellipse(w / 2, h / 2, 138, 76, 0, 0, Math.PI * 2); ctxIn.fill();
-    ctxIn.fillStyle = "#2b425c";
-    ctxIn.beginPath(); ctxIn.arc(w / 2, h / 2, 62, 0, Math.PI * 2); ctxIn.fill();
-    ctxIn.fillStyle = "#0f1014";
-    ctxIn.beginPath(); ctxIn.arc(w / 2, h / 2, 26, 0, Math.PI * 2); ctxIn.fill();
+    ctxIn.fillStyle = "#3a302d"; ctxIn.fillRect(0, 0, w, h);
+    ctxIn.fillStyle = "#9c7c6d"; ctxIn.beginPath(); ctxIn.ellipse(w / 2, h / 2, 168, 108, 0, 0, Math.PI * 2); ctxIn.fill();
+    ctxIn.fillStyle = "#e6e4e0"; ctxIn.beginPath(); ctxIn.ellipse(w / 2, h / 2, 138, 76, 0, 0, Math.PI * 2); ctxIn.fill();
+    ctxIn.fillStyle = "#2b425c"; ctxIn.beginPath(); ctxIn.arc(w / 2, h / 2, 62, 0, Math.PI * 2); ctxIn.fill();
+    ctxIn.fillStyle = "#0f1014"; ctxIn.beginPath(); ctxIn.arc(w / 2, h / 2, 26, 0, Math.PI * 2); ctxIn.fill();
 
-    const pw = 104, ph = 54;
+    const pw = 108, ph = 56;
     const off = document.createElement("canvas"); off.width = pw; off.height = ph;
     const octx = off.getContext("2d");
-    octx.fillStyle = "#fafbfd"; octx.fillRect(0, 0, pw, ph);
+    octx.fillStyle = "#f2f4f8"; octx.fillRect(0, 0, pw, ph);
     if (!blankMode) {
       octx.save();
       if (mirrorIn) { octx.translate(pw, 0); octx.scale(-1, 1); }
-      octx.fillStyle = "#11161e"; octx.font = "bold 20px sans-serif";
+      octx.fillStyle = "#303642"; octx.font = "bold 20px sans-serif";
       octx.textAlign = "center"; octx.textBaseline = "middle";
       octx.fillText(text, pw / 2, ph / 2 + 1, pw - 14);
       octx.restore();
+      // Tiny saturated pinpoint glint to demonstrate glint masking/inpainting
+      octx.fillStyle = "#ffffff";
+      octx.fillRect(pw / 2 - 22, ph / 2 - 12, 3, 3);
     }
     const rawPatch = octx.getImageData(0, 0, pw, ph);
     const warped = applyRadial(rawPatch.data, pw, ph, dist);
@@ -166,7 +174,7 @@ function renderLab() {
       const dx = x - w / 2, dy = y - h / 2;
       const inIris = uploadedImg ? (Math.abs(dx) < w * 0.42 && Math.abs(dy) < h * 0.38) : (dx * dx + dy * dy <= 58 * 58);
       if (inIris && lum >= thresh) {
-        maskImg.data[i] = 2; maskImg.data[i + 1] = 175; maskImg.data[i + 2] = 215; maskImg.data[i + 3] = 255;
+        maskImg.data[i] = 255; maskImg.data[i + 1] = 23; maskImg.data[i + 2] = 68; maskImg.data[i + 3] = 255;
         if (x < minX) minX = x; if (x > maxX) maxX = x;
         if (y < minY) minY = y; if (y > maxY) maxY = y;
         activeCount++;
@@ -183,22 +191,29 @@ function renderLab() {
   if (activeCount < 60 || maxX <= minX || maxY <= minY) {
     ctxUnw.fillStyle = "#f1f5f9"; ctxUnw.fillRect(0, 0, w, h);
     ctxBin.fillStyle = "#ffffff"; ctxBin.fillRect(0, 0, w, h);
-    document.getElementById("labStatus").textContent = "No bright reflection patch detected at this threshold — try lowering it.";
+    document.getElementById("labStatus").textContent = "No bright reflection patch detected at this threshold.";
     return;
   }
 
-  const pad = 10;
-  const cx1 = Math.max(0, minX - pad), cy1 = Math.max(0, minY - pad);
-  const cw = Math.min(w - cx1, (maxX - minX) + pad * 2), ch = Math.min(h - cy1, (maxY - minY) + pad * 2);
-  ctxUnw.fillStyle = "#ffffff"; ctxUnw.fillRect(0, 0, w, h);
-  ctxUnw.save();
-  if (unmirror) { ctxUnw.translate(w, 0); ctxUnw.scale(-1, 1); }
-  const sc = Math.min((w - 28) / cw, (h - 28) / ch);
-  ctxUnw.drawImage(cIn, cx1, cy1, cw, ch, (w - cw * sc) / 2, (h - ch * sc) / 2, cw * sc, ch * sc);
-  ctxUnw.restore();
+  let unwData;
+  if (overrideUnwarpRgba) {
+    unwData = overrideUnwarpRgba;
+  } else {
+    const pad = 10;
+    const cx1 = Math.max(0, minX - pad), cy1 = Math.max(0, minY - pad);
+    const cw = Math.min(w - cx1, (maxX - minX) + pad * 2), ch = Math.min(h - cy1, (maxY - minY) + pad * 2);
+    ctxUnw.fillStyle = "#ffffff"; ctxUnw.fillRect(0, 0, w, h);
+    ctxUnw.save();
+    if (unmirror) { ctxUnw.translate(w, 0); ctxUnw.scale(-1, 1); }
+    const sc = Math.min((w - 28) / cw, (h - 28) / ch);
+    ctxUnw.drawImage(cIn, cx1, cy1, cw, ch, (w - cw * sc) / 2, (h - ch * sc) / 2, cw * sc, ch * sc);
+    ctxUnw.restore();
 
-  const preUnw = ctxUnw.getImageData(0, 0, w, h);
-  const unwData = applyRadial(preUnw.data, w, h, k1);
+    const preUnw = ctxUnw.getImageData(0, 0, w, h);
+    unwData = applyRadial(preUnw.data, w, h, k1);
+    if (useInpaint) unwData = inpaintSpecularHotspots(unwData, w, h, 251);
+    if (useClahe) unwData = enhanceAdaptiveContrast(unwData, w, h, 1.35);
+  }
   ctxUnw.putImageData(new ImageData(unwData, w, h), 0, 0);
 
   const lums = [];
@@ -220,10 +235,37 @@ function renderLab() {
       const v = l <= cut ? 0 : 255;
       binImg.data[i] = v; binImg.data[i + 1] = v; binImg.data[i + 2] = v; binImg.data[i + 3] = 255;
     }
-    document.getElementById("labStatus").textContent = `Reflection isolated (${activeCount} px) • Contrast span: ${span.toFixed(0)} • Ready for OCR.`;
+    document.getElementById("labStatus").textContent = `Reflection isolated (${activeCount} px) • Span: ${span.toFixed(0)} • Glint Inpaint: ${useInpaint ? "ON" : "OFF"} • CLAHE: ${useClahe ? "ON" : "OFF"}`;
   }
   ctxBin.putImageData(binImg, 0, 0);
 }
+
+// Simulate 6-frame noisy burst stack in Corneal Lab and compute real SNR gain (+dB)
+document.getElementById("btnLabBurst").onclick = () => {
+  renderLab();
+  const w = cUnw.width, h = cUnw.height;
+  const base = ctxUnw.getImageData(0, 0, w, h).data;
+  const frames = [];
+  for (let f = 0; f < 6; f++) {
+    const noisy = new Uint8ClampedArray(base.length);
+    for (let i = 0; i < base.length; i += 4) {
+      const n = (Math.random() - 0.5) * 26;
+      noisy[i] = Math.max(0, Math.min(255, base[i] + n));
+      noisy[i + 1] = Math.max(0, Math.min(255, base[i + 1] + n));
+      noisy[i + 2] = Math.max(0, Math.min(255, base[i + 2] + n));
+      noisy[i + 3] = 255;
+    }
+    frames.push(noisy);
+  }
+  const result = stackBurstFrames(frames, w, h, {
+    inpaint: document.getElementById("chkGlintInpaint").checked,
+    sharpenAmount: document.getElementById("chkClahe").checked ? 1.35 : 0,
+  });
+  updateLabSnr(result.singleSnrDb, result.stackedSnrDb, result.snrGainDb);
+  renderLab(result.enhanced);
+  document.getElementById("labStatus").textContent =
+    `6× Burst Stacked • SNR: ${result.singleSnrDb.toFixed(1)} → ${result.stackedSnrDb.toFixed(1)} dB (+${result.snrGainDb.toFixed(2)} dB gain)`;
+};
 
 // Lazy-loaded real on-device OCR
 let ocrScriptLoaded = false;
@@ -236,6 +278,12 @@ function loadOcrScript() {
     s.onerror = () => reject(new Error("Could not load OCR engine."));
     document.head.appendChild(s);
   });
+}
+
+function normalizeAllCapsHomoglyphs(text) {
+  if (!text || !/[A-Z]/.test(text)) return text;
+  const hasOtherLower = /[a-km-z]/.test(text);
+  return !hasOtherLower && text.includes("l") ? text.replace(/l/g, "I") : text;
 }
 
 const ocrOutText = document.getElementById("ocrOutText");
@@ -251,7 +299,6 @@ function setOcrPill(cls, label) {
 btnOcr.onclick = async () => {
   btnOcr.disabled = true;
   setOcrPill("busy", "READING...");
-  ocrOutMeta.textContent = "Running real on-device text recognition on the reconstructed binary image...";
   const t0 = performance.now();
   try {
     await loadOcrScript();
@@ -259,17 +306,18 @@ btnOcr.onclick = async () => {
       tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ",
       tessedit_pageseg_mode: "7",
     });
-    const text = (res.data.text || "").trim().replace(/\s+/g, " ");
+    const raw = (res.data.text || "").trim().replace(/\s+/g, " ");
+    const text = normalizeAllCapsHomoglyphs(raw);
     const conf = typeof res.data.confidence === "number" ? res.data.confidence : 0;
     const ms = Math.round(performance.now() - t0);
     if (text && conf >= 40) {
       ocrOutText.textContent = text;
-      setOcrPill("live", `${conf.toFixed(0)}% CONF`);
-      ocrOutMeta.textContent = `Real recognition complete in ${ms} ms • Confidence: ${conf.toFixed(1)}%`;
+      setOcrPill("ready", `${conf.toFixed(0)}% CONF`);
+      ocrOutMeta.textContent = `Real on-device OCR completed in ${ms} ms • Confidence: ${conf.toFixed(1)}%`;
     } else {
       ocrOutText.textContent = "(no confident text)";
       setOcrPill("", "REJECTED");
-      ocrOutMeta.textContent = `Completed in ${ms} ms • Raw: "${text || "empty"}" (${conf.toFixed(1)}% confidence below threshold).`;
+      ocrOutMeta.textContent = `Completed in ${ms} ms • Raw: "${text || "empty"}" (${conf.toFixed(1)}% confidence).`;
     }
   } catch (err) {
     setOcrPill("err", "ERROR");
@@ -279,8 +327,8 @@ btnOcr.onclick = async () => {
   }
 };
 
-["labText", "rngK1", "rngDist", "rngThresh", "chkMirror", "chkUnmirror", "chkGate"].forEach((id) => {
-  document.getElementById(id).addEventListener("input", renderLab);
+["labText", "rngK1", "rngDist", "rngThresh", "chkGlintInpaint", "chkClahe", "chkMirror", "chkUnmirror", "chkGate"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", () => renderLab());
 });
 document.getElementById("btnSynthetic").onclick = () => { uploadedImg = null; blankMode = false; renderLab(); };
 document.getElementById("btnBlank").onclick = () => { uploadedImg = null; blankMode = true; renderLab(); };
@@ -297,23 +345,22 @@ document.getElementById("uploadEye").addEventListener("change", (e) => {
 });
 document.getElementById("btnDownloadBinary").onclick = () => {
   const a = document.createElement("a");
-  a.download = "eyetext_ocr_binary.png";
+  a.download = "corneal_ocr_binary.png";
   a.href = cBin.toDataURL("image/png");
   a.click();
 };
 
-// Bridge allowing live tracker to send cropped eye snapshots straight into the Corneal Lab
 window.EyeTextBridge = {
   loadOcrEngine: loadOcrScript,
+  normalizeAllCapsHomoglyphs,
   inspectEyeDataUrl(dataUrl, label) {
     const img = new Image();
     img.onload = () => {
-      uploadedImg = img;
-      blankMode = false;
+      uploadedImg = img; blankMode = false;
       document.getElementById("rngThresh").value = "170";
       switchTab("lab");
       renderLab();
-      document.getElementById("labStatus").textContent = `Loaded live ${label} crop (${img.width}×${img.height} px) from tracker.`;
+      document.getElementById("labStatus").textContent = `Loaded live ${label} (${img.width}×${img.height} px) from tracker.`;
     };
     img.src = dataUrl;
   },

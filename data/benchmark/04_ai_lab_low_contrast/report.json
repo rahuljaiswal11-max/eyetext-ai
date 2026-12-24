@@ -1,9 +1,9 @@
 {
   "source": "04_ai_lab_low_contrast.png",
-  "timestamp": "2026-12-24T16:51:23",
+  "timestamp": "2026-12-24T18:00:22",
   "sharpness": 81.83,
   "brightness": 96.7,
-  "latency_ms": 1494.49,
+  "latency_ms": 1458.16,
   "eye_detection": {
     "bbox": [
       338,
@@ -32,29 +32,29 @@
   },
   "ocr": {
     "engine": "tesseract",
-    "text": "A LAB",
-    "raw_text": "A LAB",
-    "confidence": 93.5,
+    "text": "AI LAB",
+    "raw_text": "AI LAB",
+    "confidence": 94.5,
     "accepted": true,
-    "variant": "binary_upper_psm7",
+    "variant": "binary_psm7",
     "word_confidences": [
       {
-        "word": "A",
-        "confidence": 91.0
+        "word": "AI",
+        "confidence": 94.0
       },
       {
         "word": "LAB",
-        "confidence": 96.0
+        "confidence": 95.0
       }
     ]
   },
   "evaluation": {
     "ground_truth": "AI LAB",
-    "prediction": "A LAB",
-    "edit_distance": 1,
-    "cer": 0.16666666666666666,
-    "wer": 0.5,
-    "char_accuracy": 0.8333333333333334,
-    "exact_match": false
+    "prediction": "AI LAB",
+    "edit_distance": 0,
+    "cer": 0.0,
+    "wer": 0.0,
+    "char_accuracy": 1.0,
+    "exact_match": true
   }
 }

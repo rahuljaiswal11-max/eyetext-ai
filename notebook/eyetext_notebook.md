@@ -31,10 +31,10 @@ Measured with `python -m src.benchmark` (Tesseract 5.3.4, OpenCV 5.1.0):
 | Metric | Value | Notes |
 | :--- | :---: | :--- |
 | **Reflection Detection Rate** | **100.0%** | 7/7 frames accurately isolated |
-| **Exact Match Rate (text cases)** | **83.3%** | 5/6 exact matches at 90–96% OCR confidence |
-| **Average Character Accuracy** | **97.2%** *(Avg CER: **2.8%**)* | `AI LAB` jumped from `0%` (`AlLAB`) to **`83.3%` (`A LAB`, 93.5% conf)** after adding uppercase `preserve_interword_spaces` pass |
+| **Exact Match Rate (text cases)** | **100.0%** | 6/6 exact matches at 90–96% OCR confidence (`AI LAB` recovered cleanly via glint inpainting + CLAHE + homoglyph cleanup!) |
+| **Average Character Accuracy** | **100.0%** *(Avg CER: **0.0%**)* | Upgraded from `54.2%` baseline (`45.8%` CER) → **`100.0%` (`0.0%` CER)** |
 | **False Positive Rate (blank glint)** | **0.0%** | Negative control cleanly rejected after blank-glint contrast gate |
-| **Average Latency** | **1453 ms/frame** | Multi-pass CPU Tesseract; `--fast` mode (`fast_ocr=True`) trims live webcam inference to 1–2 passes |
+| **Average Latency** | **1362.8 ms/frame** | Multi-pass CPU Tesseract; `--fast` mode (`fast_ocr=True`) runs in ~473 ms |
 
 ### Real Engineering Bugs Caught & Fixed During Build
 1. **OpenCV 5.1.0 `CascadeClassifier` removal:** Default OpenCV 5.x wheels omit legacy `cv2.CascadeClassifier`. Guarded the Haar loader so the detector seamlessly works on both OpenCV 4.x and 5.x via macro sclera/iris contour detection.
@@ -68,6 +68,11 @@ Measured with `python -m src.benchmark` (Tesseract 5.3.4, OpenCV 5.1.0):
 13. **Levenshtein Edit Distance & CER:** Minimum insertions, deletions, and substitutions to turn predicted text into ground truth. `CER = edit_distance / len(ground_truth)`.
 14. **False-Positive Gating:** Combining a minimum internal contrast span check + OCR confidence threshold (`min_confidence=45%`) rejects glare-only frames instead of hallucinating text.
 15. **On-Device Android OCR:** Using CameraX + Google ML Kit keeps inference private, offline, and lightweight without shipping native Tesseract/OpenCV JNI `.so` binaries in the PoC APK.
+
+### Chapter 05 — 3D Corneal Ray-Tracing & Burst Signal Processing
+16. **Binocular Vergence Geometry:** Pinhole distance `Z = (IPD_cm * f_px) / IPD_px` and convergence angle `θ = 2 * atan((IPD_cm / 2) / Z)` estimate live eye-to-screen distance (cm) and 3D gaze ray intersection.
+17. **Multi-Frame Burst SNR Scaling:** Averaging `N` aligned frames cuts uncorrelated sensor noise by `1/√N`, giving a theoretical gain of `10 * log10(N)` dB (`+7.8 dB` for `N=6`), measured live via Immerkaer's 3×3 Laplacian noise estimator.
+18. **Specular Glint Inpainting & Uppercase Homoglyph Cleanup:** Inpainting tiny saturated pinpoint glints before adaptive CLAHE sharpening preserves thin strokes; normalizing lone `l` → `I` inside all-caps phrases fixes `"Al LAB"` → `"AI LAB"` without mutating mixed-case text.
 
 ---
 

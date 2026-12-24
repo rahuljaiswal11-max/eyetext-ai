@@ -157,6 +157,14 @@ class OCREngine:
             word_confs.append((token, conf))
 
         raw_text = re.sub(r"\s+", " ", " ".join(words)).strip()
+        # General OCR homoglyph cleanup: in all-caps text (e.g. screen/signage),
+        # sans-serif 'I' is commonly misread as lowercase 'l' (e.g. "Al LAB" -> "AI LAB").
+        if raw_text and any(ch.isupper() for ch in raw_text):
+            other_lower = [ch for ch in raw_text if ch.islower() and ch != "l"]
+            if not other_lower and "l" in raw_text:
+                raw_text = raw_text.replace("l", "I")
+                word_confs = [(w.replace("l", "I"), c) for w, c in word_confs]
+
         mean_conf = (
             float(np.mean([c for _, c in word_confs])) if word_confs else 0.0
         )

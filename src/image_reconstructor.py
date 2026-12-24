@@ -29,10 +29,11 @@ class ReconstructionConfig:
     unwarp_k1: float = 0.0         # Negative corrects barrel distortion (typical: -0.18 to 0.0)
     mirror_flip: bool = False      # Set True if reflection text is horizontally mirrored
     target_min_height: int = 220   # Upscale small patches to at least this pixel height
-    clahe_clip: float = 2.0        # Local contrast enhancement strength
-    sharpen_amount: float = 1.15   # Unsharp mask strength
+    clahe_clip: float = 3.0        # Adaptive local contrast strength for dim reflections
+    sharpen_amount: float = 1.45   # Unsharp mask strength for thin strokes (e.g. "I", "L")
     border_pad: int = 28           # Quiet white margin around final OCR input
     denoise_strength: int = 5      # Gentle bilateral/median smoothing
+    inpaint_glint: bool = True     # Mask & inpaint tiny saturated specular pinpoints
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,10 @@ def reconstruct_reflection(
         if patch_mask is not None
         else patch.copy()
     )
+
+    if cfg.inpaint_glint:
+        from .corneal_optics import inpaint_specular_hotspots
+        isolated = inpaint_specular_hotspots(isolated)
 
     # Un-mirror if needed before unwarping & OCR.
     oriented = cv2.flip(isolated, 1) if cfg.mirror_flip else isolated

@@ -1,9 +1,9 @@
 {
   "source": "01_eyetext_clean.png",
-  "timestamp": "2026-12-24T16:51:18",
+  "timestamp": "2026-12-24T18:00:17",
   "sharpness": 128.36,
   "brightness": 97.4,
-  "latency_ms": 1551.08,
+  "latency_ms": 1705.14,
   "eye_detection": {
     "bbox": [
       338,
@@ -36,7 +36,7 @@
     "raw_text": "EYETEXT",
     "confidence": 90.0,
     "accepted": true,
-    "variant": "binary_psm7",
+    "variant": "gray_psm7",
     "word_confidences": [
       {
         "word": "EYETEXT",

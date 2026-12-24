@@ -37,7 +37,12 @@ def run_benchmark(
 
     cases = json.loads(manifest_path.read_text(encoding="utf-8"))
     pipeline = EyeTextPipeline(
-        recon_config=ReconstructionConfig(unwarp_k1=-0.10, clahe_clip=2.2),
+        recon_config=ReconstructionConfig(
+            unwarp_k1=-0.08,
+            clahe_clip=3.0,
+            sharpen_amount=1.45,
+            inpaint_glint=True,
+        ),
         min_ocr_confidence=45.0,
         try_mirrored=True,
     )

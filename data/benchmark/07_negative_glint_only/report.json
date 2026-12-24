@@ -1,9 +1,9 @@
 {
   "source": "07_negative_glint_only.png",
-  "timestamp": "2026-12-24T16:51:28",
+  "timestamp": "2026-12-24T18:00:27",
   "sharpness": 108.29,
   "brightness": 97.06,
-  "latency_ms": 1349.43,
+  "latency_ms": 1333.92,
   "eye_detection": {
     "bbox": [
       338,
@@ -33,14 +33,26 @@
   "ocr": {
     "engine": "tesseract",
     "text": "",
-    "raw_text": "a",
-    "confidence": 0.0,
+    "raw_text": "nd ae 2. ze",
+    "confidence": 28.25,
     "accepted": false,
-    "variant": "binary_psm7",
+    "variant": "gray_psm11",
     "word_confidences": [
       {
-        "word": "a",
+        "word": "nd",
+        "confidence": 28.0
+      },
+      {
+        "word": "ae",
+        "confidence": 55.0
+      },
+      {
+        "word": "2.",
         "confidence": 0.0
+      },
+      {
+        "word": "ze",
+        "confidence": 30.0
       }
     ]
   },
