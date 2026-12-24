@@ -1,0 +1,35 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "EyeText AI: Desktop Studio (Windows/GUI)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/desktop_app.py",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "EyeText AI: Live Webcam (Phase 1)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/phase1_camera_capture.py",
+      "args": ["--mirror"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "EyeText AI: Pipeline Demo (HELLO)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.pipeline",
+      "args": ["--synthetic-text", "HELLO", "--headless", "--save-stages"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "EyeText AI: Run Full Benchmark",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.benchmark",
+      "console": "integratedTerminal"
+    }
+  ]
+}

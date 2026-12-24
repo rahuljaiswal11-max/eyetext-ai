@@ -1,0 +1,56 @@
+{
+  "source": "07_negative_glint_only.png",
+  "timestamp": "2026-12-24T16:51:28",
+  "sharpness": 108.29,
+  "brightness": 97.06,
+  "latency_ms": 1349.43,
+  "eye_detection": {
+    "bbox": [
+      338,
+      167,
+      605,
+      387
+    ],
+    "iris_center": [
+      640,
+      360
+    ],
+    "iris_radius": 125,
+    "method": "contour_iris",
+    "confidence": 0.948
+  },
+  "reflection_extraction": {
+    "found": true,
+    "bbox": [
+      549,
+      296,
+      183,
+      115
+    ],
+    "confidence": 0.985,
+    "candidate_count": 1
+  },
+  "ocr": {
+    "engine": "tesseract",
+    "text": "",
+    "raw_text": "a",
+    "confidence": 0.0,
+    "accepted": false,
+    "variant": "binary_psm7",
+    "word_confidences": [
+      {
+        "word": "a",
+        "confidence": 0.0
+      }
+    ]
+  },
+  "evaluation": {
+    "ground_truth": "",
+    "prediction": "",
+    "edit_distance": 0,
+    "cer": 0.0,
+    "wer": 0.0,
+    "char_accuracy": 1.0,
+    "exact_match": true
+  }
+}

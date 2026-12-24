@@ -1,0 +1,56 @@
+{
+  "source": "01_eyetext_clean.png",
+  "timestamp": "2026-12-24T16:51:18",
+  "sharpness": 128.36,
+  "brightness": 97.4,
+  "latency_ms": 1551.08,
+  "eye_detection": {
+    "bbox": [
+      338,
+      167,
+      605,
+      387
+    ],
+    "iris_center": [
+      640,
+      360
+    ],
+    "iris_radius": 125,
+    "method": "contour_iris",
+    "confidence": 0.948
+  },
+  "reflection_extraction": {
+    "found": true,
+    "bbox": [
+      549,
+      296,
+      183,
+      115
+    ],
+    "confidence": 0.985,
+    "candidate_count": 1
+  },
+  "ocr": {
+    "engine": "tesseract",
+    "text": "EYETEXT",
+    "raw_text": "EYETEXT",
+    "confidence": 90.0,
+    "accepted": true,
+    "variant": "binary_psm7",
+    "word_confidences": [
+      {
+        "word": "EYETEXT",
+        "confidence": 90.0
+      }
+    ]
+  },
+  "evaluation": {
+    "ground_truth": "EYETEXT",
+    "prediction": "EYETEXT",
+    "edit_distance": 0,
+    "cer": 0.0,
+    "wer": 0.0,
+    "char_accuracy": 1.0,
+    "exact_match": true
+  }
+}

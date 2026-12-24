@@ -1,0 +1,56 @@
+{
+  "source": "03_open_mirrored.png",
+  "timestamp": "2026-12-24T16:51:21",
+  "sharpness": 133.05,
+  "brightness": 96.7,
+  "latency_ms": 1378.81,
+  "eye_detection": {
+    "bbox": [
+      338,
+      167,
+      605,
+      387
+    ],
+    "iris_center": [
+      640,
+      360
+    ],
+    "iris_radius": 124,
+    "method": "contour_iris",
+    "confidence": 0.947
+  },
+  "reflection_extraction": {
+    "found": true,
+    "bbox": [
+      549,
+      296,
+      183,
+      115
+    ],
+    "confidence": 0.989,
+    "candidate_count": 1
+  },
+  "ocr": {
+    "engine": "tesseract",
+    "text": "OPEN",
+    "raw_text": "OPEN",
+    "confidence": 96.0,
+    "accepted": true,
+    "variant": "mirror_binary_psm7",
+    "word_confidences": [
+      {
+        "word": "OPEN",
+        "confidence": 96.0
+      }
+    ]
+  },
+  "evaluation": {
+    "ground_truth": "OPEN",
+    "prediction": "OPEN",
+    "edit_distance": 0,
+    "cer": 0.0,
+    "wer": 0.0,
+    "char_accuracy": 1.0,
+    "exact_match": true
+  }
+}

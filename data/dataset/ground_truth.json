@@ -1,0 +1,93 @@
+[
+  {
+    "filename": "01_eyetext_clean.png",
+    "ground_truth": "EYETEXT",
+    "difficulty": "easy",
+    "params": {
+      "barrel_k1": 0.08,
+      "blur_sigma": 0.0,
+      "low_contrast": false,
+      "mirror": false,
+      "noise_sigma": 0.0,
+      "include_text": true
+    }
+  },
+  {
+    "filename": "02_hello_curved.png",
+    "ground_truth": "HELLO",
+    "difficulty": "easy",
+    "params": {
+      "barrel_k1": 0.16,
+      "blur_sigma": 0.4,
+      "low_contrast": false,
+      "mirror": false,
+      "noise_sigma": 1.5,
+      "include_text": true
+    }
+  },
+  {
+    "filename": "03_open_mirrored.png",
+    "ground_truth": "OPEN",
+    "difficulty": "medium",
+    "params": {
+      "barrel_k1": 0.12,
+      "blur_sigma": 0.3,
+      "low_contrast": false,
+      "mirror": true,
+      "noise_sigma": 1.0,
+      "include_text": true
+    }
+  },
+  {
+    "filename": "04_ai_lab_low_contrast.png",
+    "ground_truth": "AI LAB",
+    "difficulty": "medium",
+    "params": {
+      "barrel_k1": 0.12,
+      "blur_sigma": 0.5,
+      "low_contrast": true,
+      "mirror": false,
+      "noise_sigma": 2.0,
+      "include_text": true
+    }
+  },
+  {
+    "filename": "05_code_blur_noise.png",
+    "ground_truth": "CODE",
+    "difficulty": "hard",
+    "params": {
+      "barrel_k1": 0.18,
+      "blur_sigma": 1.1,
+      "low_contrast": false,
+      "mirror": false,
+      "noise_sigma": 4.0,
+      "include_text": true
+    }
+  },
+  {
+    "filename": "06_read_curved_mirror.png",
+    "ground_truth": "READ",
+    "difficulty": "hard",
+    "params": {
+      "barrel_k1": 0.15,
+      "blur_sigma": 0.6,
+      "low_contrast": true,
+      "mirror": true,
+      "noise_sigma": 2.5,
+      "include_text": true
+    }
+  },
+  {
+    "filename": "07_negative_glint_only.png",
+    "ground_truth": "",
+    "difficulty": "control",
+    "params": {
+      "barrel_k1": 0.08,
+      "blur_sigma": 0.4,
+      "low_contrast": false,
+      "mirror": false,
+      "noise_sigma": 2.0,
+      "include_text": false
+    }
+  }
+]

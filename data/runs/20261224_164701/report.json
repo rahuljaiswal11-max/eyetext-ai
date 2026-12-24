@@ -1,0 +1,56 @@
+{
+  "source": "synthetic:HELLO",
+  "timestamp": "2026-12-24T16:47:02",
+  "sharpness": 119.97,
+  "brightness": 97.35,
+  "latency_ms": 1254.76,
+  "eye_detection": {
+    "bbox": [
+      338,
+      167,
+      605,
+      387
+    ],
+    "iris_center": [
+      640,
+      360
+    ],
+    "iris_radius": 124,
+    "method": "contour_iris",
+    "confidence": 0.948
+  },
+  "reflection_extraction": {
+    "found": true,
+    "bbox": [
+      549,
+      296,
+      183,
+      115
+    ],
+    "confidence": 0.989,
+    "candidate_count": 1
+  },
+  "ocr": {
+    "engine": "tesseract",
+    "text": "HELLO",
+    "raw_text": "HELLO",
+    "confidence": 96.0,
+    "accepted": true,
+    "variant": "binary_psm7",
+    "word_confidences": [
+      {
+        "word": "HELLO",
+        "confidence": 96.0
+      }
+    ]
+  },
+  "evaluation": {
+    "ground_truth": "HELLO",
+    "prediction": "HELLO",
+    "edit_distance": 0,
+    "cer": 0.0,
+    "wer": 0.0,
+    "char_accuracy": 1.0,
+    "exact_match": true
+  }
+}
