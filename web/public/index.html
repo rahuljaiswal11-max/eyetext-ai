@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Face &amp; Corneal Vision Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Minimal Logo-Free Header -->
+    <header class="topbar">
+      <div class="brand">
+        <h1><span class="brand-dot"></span> Face &amp; Corneal Vision Studio <span class="brand-badge">LIVE RED LOCK</span></h1>
+        <p class="tagline">478-Point Face Tracking · Biometric Geometry · Multi-Frame Corneal Stack · On-Device OCR</p>
+      </div>
+      <div class="header-right">
+        <nav class="nav">
+          <button class="nav-btn active" data-tab="tracker">Live Tracker</button>
+          <button class="nav-btn" data-tab="lab">Corneal Lab &amp; OCR</button>
+          <button class="nav-btn" data-tab="demo">Demo Video</button>
+          <button class="nav-btn" data-tab="benchmark">Benchmark</button>
+          <button class="nav-btn" data-tab="notebook">Notebook</button>
+        </nav>
+        <button class="theme-btn" id="btnTheme" title="Switch White / Dark theme">🌙 Dark</button>
+      </div>
+    </header>
+
+    <!-- TAB 1: LIVE FACE PATTERN & CORNEAL TRACKER -->
+    <section id="tab-tracker" class="tab-pane active">
+      <div class="cockpit" id="cockpitGrid">
+        <!-- Left Main Viewport -->
+        <div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Live Recognition Feed <span id="trackerStatus" class="status-pill"><span class="status-dot"></span><span>IDLE</span></span></h2>
+              <div class="btn-row">
+                <button class="btn primary" id="btnStartLive">Start Camera</button>
+                <button class="btn" id="btnSwitchCam" disabled>Flip Cam</button>
+                <button class="btn" id="btnExpand">Expand View</button>
+                <button class="btn" id="btnStopLive" disabled>Stop</button>
+                <label class="btn accent file-btn">
+                  Upload Photo / Video
+                  <input id="trackerUpload" type="file" accept="image/*,video/*" />
+                </label>
+              </div>
+            </div>
+
+            <div class="viewport-frame" id="viewportFrame">
+              <div class="viewport-stage mirrored" id="viewportStage">
+                <video id="liveVideo" autoplay playsinline muted></video>
+                <img id="staticPreview" class="media-img" alt="Uploaded face preview" style="display:none;" />
+                <canvas id="trackOverlay"></canvas>
+              </div>
+              <div class="hud-corner">
+                <span class="hud-tag" id="hudFaceTag">TARGET: WAITING</span>
+                <span class="hud-tag coach" id="hudCoachTag">COACH: START CAMERA</span>
+                <span class="hud-tag expr" id="hudExprTag">EXPRESSION: —</span>
+              </div>
+              <div class="viewport-empty" id="viewportEmpty">
+                <h3>Real-Time Red-Lock Face Pattern &amp; Corneal Tracking</h3>
+                <p>Click <strong>Start Camera</strong> to lock onto all 478 landmarks in crisp red, compute real Symmetry / EAR / MAR / IPD biometrics, stack crisp eye bursts, and read reflected text directly on-device.</p>
+                <button class="btn primary" id="btnStartHero">Enable Camera &amp; Start Live Lock</button>
+              </div>
+            </div>
+
+            <div class="card-head" style="margin-top:10px;margin-bottom:0;">
+              <div class="chip-row">
+                <label class="chip"><input type="checkbox" id="optMesh" checked /> Mesh (468)</label>
+                <label class="chip"><input type="checkbox" id="optContours" checked /> Contours</label>
+                <label class="chip"><input type="checkbox" id="optBbox" checked /> Target Box</label>
+                <label class="chip"><input type="checkbox" id="optIris" checked /> Iris &amp; Gaze</label>
+                <label class="chip"><input type="checkbox" id="optPoseAxes" checked /> 3D Axes</label>
+                <label class="chip"><input type="checkbox" id="optRoi" checked /> Eye ROI</label>
+                <label class="chip"><input type="checkbox" id="optMirror" checked /> Mirror</label>
+                <label class="chip"><input type="checkbox" id="optAutoCap" /> Auto-Capture</label>
+              </div>
+              <div class="btn-row">
+                <button class="btn small primary" id="btnAutoOcr" disabled>Auto Read Eye Text</button>
+                <button class="btn small accent" id="btnBurstStack" disabled>Burst 6× Stack</button>
+                <button class="btn small" id="btnSendEyeLeft" disabled>Left Eye Lab</button>
+                <button class="btn small" id="btnSendEyeRight" disabled>Right Eye Lab</button>
+                <button class="btn small" id="btnSnapRecord" disabled>Snapshot</button>
+                <button class="btn small" id="btnPrintReport">Report / PDF</button>
+                <button class="btn small" id="btnExportJson" disabled>JSON</button>
+              </div>
+            </div>
+
+            <div class="kpi-row">
+              <div class="kpi"><div class="lbl">Live FPS</div><div class="val red" id="mFps">0.0</div></div>
+              <div class="kpi"><div class="lbl">Latency</div><div class="val" id="mLatency">0 ms</div></div>
+              <div class="kpi"><div class="lbl">Sharpness</div><div class="val green" id="mSharp">0</div></div>
+              <div class="kpi"><div class="lbl">Brightness</div><div class="val" id="mBright">0</div></div>
+              <div class="kpi"><div class="lbl">Gaze</div><div class="val red" id="mGaze">—</div></div>
+              <div class="kpi"><div class="lbl">Blinks / Min</div><div class="val amber" id="mBlinks">0 / min</div></div>
+            </div>
+            <div class="privacy-note">🔒 All tracking, burst stacking, and OCR run 100% locally inside your browser — zero camera frames leave your device.</div>
+          </div>
+
+          <!-- Dual Eye Corneal Loupes + Live Auto-OCR Readout -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Dual-Eye Corneal Macro Zoom Loupes</h2>
+              <span class="status-pill" id="loupeInfo">NO IRIS LOCKED</span>
+            </div>
+            <div class="loupe-grid">
+              <div class="loupe">
+                <div class="loupe-head"><span>LEFT IRIS / CORNEA</span><span id="leftOpenLbl">Open: —</span></div>
+                <canvas id="leftEyeLoupe" width="360" height="202"></canvas>
+              </div>
+              <div class="loupe">
+                <div class="loupe-head"><span>RIGHT IRIS / CORNEA</span><span id="rightOpenLbl">Open: —</span></div>
+                <canvas id="rightEyeLoupe" width="360" height="202"></canvas>
+              </div>
+            </div>
+            <div class="live-ocr-bar">
+              <div>
+                <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--dim);letter-spacing:0.05em;">Live Reflected Eye Text Output (Normal + Mirrored)</div>
+                <div class="live-ocr-value" id="liveOcrValue">—</div>
+                <div class="live-ocr-meta" id="liveOcrMeta">Click <strong>Auto Read Eye Text</strong> or <strong>Burst 6× Stack</strong> to run real on-device OCR on the clearest iris crop.</div>
+              </div>
+              <span class="status-pill" id="liveOcrPill"><span class="status-dot"></span><span>STANDBY</span></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Real-Time Pattern &amp; Adaptive Sharpness Timeline</h2></div>
+            <canvas id="timelineCanvas" width="900" height="118"></canvas>
+            <div class="legend-row">
+              <span><i class="legend-dot" style="background:#dc2626;"></i>Smile</span>
+              <span><i class="legend-dot" style="background:#0284c7;"></i>Eye Blink</span>
+              <span><i class="legend-dot" style="background:#d97706;"></i>Jaw Open</span>
+              <span><i class="legend-dot" style="background:#7c3aed;"></i>Sharpness (log-scaled)</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Session Eye Snapshots &amp; Burst Stacks</h2>
+              <button class="btn small" id="btnClearSnaps">Clear</button>
+            </div>
+            <div id="snapStrip" class="snap-strip">
+              <div class="snap-empty">No snapshots yet. Click <strong>Snapshot</strong>, <strong>Burst 6× Stack</strong>, or enable <strong>Auto-Capture</strong>.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Telemetry Sidebar -->
+        <div>
+          <div class="card">
+            <div class="card-head">
+              <h2>3D Head Pose &amp; Biometrics</h2>
+              <span class="badge red" id="faceCountBadge">0 Faces</span>
+            </div>
+            <div class="pose-grid">
+              <div class="pose-box"><div class="lbl">Yaw</div><div class="val" id="poseYaw">0.0°</div></div>
+              <div class="pose-box"><div class="lbl">Pitch</div><div class="val" id="posePitch">0.0°</div></div>
+              <div class="pose-box"><div class="lbl">Roll</div><div class="val" id="poseRoll">0.0°</div></div>
+            </div>
+            <div class="bio-grid">
+              <div class="bio-box"><div class="lbl">Symmetry</div><div class="val" id="mSymmetry">—</div></div>
+              <div class="bio-box"><div class="lbl">EAR (L / R)</div><div class="val" id="mEar">—</div></div>
+              <div class="bio-box"><div class="lbl">MAR (Mouth)</div><div class="val" id="mMar">—</div></div>
+              <div class="bio-box"><div class="lbl">IPD (px)</div><div class="val" id="mIpd">—</div></div>
+            </div>
+            <div class="kpi-row" style="margin-top:8px;">
+              <div class="kpi"><div class="lbl">Landmarks</div><div class="val red" id="mLandmarks">0</div></div>
+              <div class="kpi"><div class="lbl">Expression</div><div class="val" id="mMood" style="font-size:13.5px;">—</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Live Facial Pattern Signals</h2></div>
+            <div class="meter-list">
+              <div class="meter"><span class="name">Smile</span><div class="track"><div class="fill" data-bar="smile"></div></div><span class="pct" data-pct="smile">0%</span></div>
+              <div class="meter"><span class="name">Brow Raise</span><div class="track"><div class="fill" data-bar="browUp"></div></div><span class="pct" data-pct="browUp">0%</span></div>
+              <div class="meter"><span class="name">Brow Furrow</span><div class="track"><div class="fill amber" data-bar="browDown"></div></div><span class="pct" data-pct="browDown">0%</span></div>
+              <div class="meter"><span class="name">Blink (L)</span><div class="track"><div class="fill slate" data-bar="blinkL"></div></div><span class="pct" data-pct="blinkL">0%</span></div>
+              <div class="meter"><span class="name">Blink (R)</span><div class="track"><div class="fill slate" data-bar="blinkR"></div></div><span class="pct" data-pct="blinkR">0%</span></div>
+              <div class="meter"><span class="name">Eye Squint</span><div class="track"><div class="fill amber" data-bar="squint"></div></div><span class="pct" data-pct="squint">0%</span></div>
+              <div class="meter"><span class="name">Jaw Open</span><div class="track"><div class="fill" data-bar="jawOpen"></div></div><span class="pct" data-pct="jawOpen">0%</span></div>
+              <div class="meter"><span class="name">Lip Pucker</span><div class="track"><div class="fill slate" data-bar="pucker"></div></div><span class="pct" data-pct="pucker">0%</span></div>
+              <div class="meter"><span class="name">Cheek Puff</span><div class="track"><div class="fill amber" data-bar="cheekPuff"></div></div><span class="pct" data-pct="cheekPuff">0%</span></div>
+              <div class="meter"><span class="name">Mouth Frown</span><div class="track"><div class="fill amber" data-bar="frown"></div></div><span class="pct" data-pct="frown">0%</span></div>
+            </div>
+            <details class="matrix">
+              <summary>All 52 Live Blendshape Scores</summary>
+              <div class="matrix-grid" id="allBlendshapes"></div>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Session Event Log</h2>
+              <button class="btn small" id="btnClearLog">Clear</button>
+            </div>
+            <div class="event-log" id="eventLog">
+              <div class="event-row"><span>[INIT]</span>Ready. Start camera or upload a photo/video.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CORNEAL REFLECTION LAB & OCR -->
+    <section id="tab-lab" class="tab-pane">
+      <div class="card">
+        <div class="card-head">
+          <h2>Corneal Reflection Reconstruction Lab &amp; Real On-Device OCR</h2>
+          <div class="btn-row">
+            <button class="btn small primary" id="btnRunRealOcr">Run Real OCR</button>
+            <button class="btn small" id="btnDownloadBinary">Download Binary PNG</button>
+          </div>
+        </div>
+        <div class="controls-grid">
+          <div>
+            <label class="ctrl" for="labText">Reflected Text (Synthetic Eye)</label>
+            <input id="labText" type="text" maxlength="12" value="HELLO" />
+
+            <label class="ctrl">Radial Curvature Unwarp (k1): <strong id="valK1">-0.12</strong></label>
+            <input id="rngK1" type="range" min="-0.30" max="0.20" step="0.01" value="-0.12" />
+
+            <label class="ctrl">Cornea Barrel Distortion: <strong id="valDist">0.14</strong></label>
+            <input id="rngDist" type="range" min="0" max="0.28" step="0.01" value="0.14" />
+
+            <label class="ctrl">Reflection Threshold: <strong id="valThresh">155</strong></label>
+            <input id="rngThresh" type="range" min="90" max="235" step="1" value="155" />
+
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;">
+              <input id="chkMirror" type="checkbox" /> Mirror Input Reflection
+            </label>
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="chkUnmirror" type="checkbox" /> Apply Un-Mirror Correction
+            </label>
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="chkGate" type="checkbox" checked /> Enable Blank-Glint Gate
+            </label>
+
+            <label class="ctrl" for="uploadEye">Or Upload Any Eye Photo</label>
+            <input id="uploadEye" type="file" accept="image/*" style="width:100%;font-size:12px;color:var(--muted);" />
+
+            <div class="btn-row" style="margin-top:12px;">
+              <button class="btn primary small" id="btnSynthetic">Synthetic Eye</button>
+              <button class="btn small" id="btnBlank">Blank Glint</button>
+            </div>
+            <p id="labStatus" style="font-size:12px;color:var(--muted);margin-top:10px;"></p>
+          </div>
+
+          <div>
+            <div class="stage-grid">
+              <div class="stage-box"><div class="st-head">1. Input Eye Frame</div><canvas id="cInput" width="380" height="240"></canvas></div>
+              <div class="stage-box"><div class="st-head">2. Corneal Reflection Mask</div><canvas id="cMask" width="380" height="240"></canvas></div>
+              <div class="stage-box"><div class="st-head">3. Unwarped Reflection Patch</div><canvas id="cUnwarp" width="380" height="240"></canvas></div>
+              <div class="stage-box"><div class="st-head">4. OCR Binary Output</div><canvas id="cBinary" width="380" height="240"></canvas></div>
+            </div>
+
+            <div class="ocr-panel">
+              <div>
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--dim);">Real Recognized Text Output</div>
+                <div class="ocr-text-out" id="ocrOutText">—</div>
+                <div class="ocr-meta-out" id="ocrOutMeta">Click <strong>Run Real OCR</strong> to read the reconstructed binary image live in your browser.</div>
+              </div>
+              <span class="status-pill" id="ocrStatusPill"><span class="status-dot"></span><span>READY</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DEMO VIDEO -->
+    <section id="tab-demo" class="tab-pane">
+      <div class="hero-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>Working Prototype Demo Video</h2>
+            <span class="badge ok">1280×720 H.264</span>
+          </div>
+          <video class="demo-vid" controls playsinline preload="metadata" poster="/strips/01_eyetext_clean.png">
+            <source src="/media/eyetext_ai_demo.mp4" type="video/mp4" />
+          </video>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Verified Pipeline Metrics</h2></div>
+          <div class="kpi-row" style="grid-template-columns:1fr 1fr;">
+            <div class="kpi"><div class="lbl">Reflection Detect</div><div class="val green" id="kpi-refl">100.0%</div></div>
+            <div class="kpi"><div class="lbl">Avg Char Accuracy</div><div class="val green" id="kpi-acc">97.2%</div></div>
+            <div class="kpi"><div class="lbl">Exact Match Rate</div><div class="val red" id="kpi-exact">83.3%</div></div>
+            <div class="kpi"><div class="lbl">False Positives</div><div class="val green" id="kpi-fp">0.0%</div></div>
+            <div class="kpi"><div class="lbl">Avg CER</div><div class="val amber" id="kpi-cer">2.8%</div></div>
+            <div class="kpi"><div class="lbl">Fast Mode Speed</div><div class="val red">473 ms</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BENCHMARK -->
+    <section id="tab-benchmark" class="tab-pane">
+      <div class="card">
+        <div class="card-head"><h2>All 7 Benchmark Cases — Stage Explorer</h2></div>
+        <div class="case-tabs" id="caseTabs"></div>
+        <img id="caseImg" class="strip-img" alt="Pipeline stage strip" />
+        <p id="caseMeta" style="font-size:12.5px;color:var(--muted);margin:10px 0 0;"></p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Detailed Accuracy &amp; Latency Table</h2></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Case</th><th>Difficulty</th><th>Ground Truth</th><th>Prediction</th><th>Conf</th><th>Char Acc</th><th>Exact</th><th>Latency</th></tr>
+            </thead>
+            <tbody id="benchBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: NOTEBOOK -->
+    <section id="tab-notebook" class="tab-pane">
+      <div class="card">
+        <div class="card-head"><h2>Technical Knowledge &amp; Interview Prep Notebook</h2></div>
+        <div class="note-grid">
+          <div class="note-item"><strong>Multi-Frame Burst Stacking</strong>Averages 6 aligned iris frames to boost signal-to-noise ratio and reveal faint reflected characters inside real eyes.</div>
+          <div class="note-item"><strong>Eye Aspect Ratio (EAR)</strong>Vertical eyelid openings divided by horizontal eye width; drops sharply during blinks for accurate blink rate tracking.</div>
+          <div class="note-item"><strong>Facial Symmetry Index</strong>Measures mirrored left/right balance across eyes, brows, mouth, cheeks &amp; jaw relative to the facial midline.</div>
+          <div class="note-item"><strong>Mask-Aware Otsu &amp; Blank-Glint Gate</strong>Thresholds strictly inside the highlight mask and rejects flat uniform glare for 0.0% false positives.</div>
+          <div class="note-item"><strong>Adaptive Sharpness Scale</strong>Log-normalized Laplacian variance prevents high-resolution sharp webcams from saturating the live timeline chart.</div>
+          <div class="note-item"><strong>Interview Practice 01</strong>Explain the difference between Image Processing (image → enhanced image) and Computer Vision (image → structured understanding).</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/tracker.js"></script>
+</body>
+</html>

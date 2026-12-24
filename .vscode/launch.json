@@ -2,14 +2,22 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "EyeText AI: Desktop Studio (Windows/GUI)",
+      "name": "Web Studio: Start Local (localhost:8080)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/web/server.js",
+      "cwd": "${workspaceFolder}/web",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Desktop Studio: Windows/GUI (Python)",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/src/desktop_app.py",
       "console": "integratedTerminal"
     },
     {
-      "name": "EyeText AI: Live Webcam (Phase 1)",
+      "name": "Live Webcam: Phase 1 Capture",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/src/phase1_camera_capture.py",
@@ -17,7 +25,7 @@
       "console": "integratedTerminal"
     },
     {
-      "name": "EyeText AI: Pipeline Demo (HELLO)",
+      "name": "Pipeline Demo (HELLO)",
       "type": "debugpy",
       "request": "launch",
       "module": "src.pipeline",
@@ -25,7 +33,7 @@
       "console": "integratedTerminal"
     },
     {
-      "name": "EyeText AI: Run Full Benchmark",
+      "name": "Run Full Benchmark",
       "type": "debugpy",
       "request": "launch",
       "module": "src.benchmark",
