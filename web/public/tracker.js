@@ -12,6 +12,11 @@ import {
   estimateBinocularVergence,
   stackBurstFrames,
 } from "/cv_math.js";
+import {
+  ensureECharts,
+  renderBioRadarChart,
+  renderTelemetryChart,
+} from "/charts.js";
 
 const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -32,7 +37,7 @@ const hudExprTag = document.getElementById("hudExprTag");
 
 const leftLoupe = document.getElementById("leftEyeLoupe"), leftLoupeCtx = leftLoupe.getContext("2d");
 const rightLoupe = document.getElementById("rightEyeLoupe"), rightLoupeCtx = rightLoupe.getContext("2d");
-const timelineCanvas = document.getElementById("timelineCanvas"), tCtx = timelineCanvas.getContext("2d");
+const timelineCanvas = document.getElementById("timelineCanvas"), tCtx = timelineCanvas ? timelineCanvas.getContext("2d") : null;
 const snapStrip = document.getElementById("snapStrip");
 const liveOcrValue = document.getElementById("liveOcrValue");
 const liveOcrMeta = document.getElementById("liveOcrMeta");
@@ -128,6 +133,7 @@ function logEvent(tag, msg) {
 function setStatus(state, label) {
   statusPill.className = "status-pill" + (state ? " " + state : "");
   statusPill.innerHTML = `<span class="status-dot"></span><span>${label}</span>`;
+  window.EyeTextGazeStream?.onStatus?.(state, label);
 }
 
 function setLiveOcrPill(state, label) {
@@ -315,18 +321,22 @@ function drawHeadPoseAxes(ctx, noseLm, pose, w, h, theme) {
 }
 
 function computeGazeOffsets(lm) {
-  if (!lm || lm.length < 478) return { lx: 0, rx: 0, vy: 0 };
+  if (!lm || lm.length < 478) return { lx: 0, rx: 0, vy: 0, hxRatio: 0.5, vyRatio: 0.5 };
   const lIris = lm[468], lOuter = lm[33], lInner = lm[133];
   const rIris = lm[473], rInner = lm[362], rOuter = lm[263];
   const lTop = lm[159], lBot = lm[145];
+  const rTop = lm[386], rBot = lm[374];
   const lxRatio = (lIris.x - Math.min(lOuter.x, lInner.x)) / Math.max(Math.abs(lInner.x - lOuter.x), 1e-4);
   const rxRatio = (rIris.x - Math.min(rInner.x, rOuter.x)) / Math.max(Math.abs(rOuter.x - rInner.x), 1e-4);
-  const vyRatio = (lIris.y - Math.min(lTop.y, lBot.y)) / Math.max(Math.abs(lBot.y - lTop.y), 1e-4);
+  const lVyRatio = (lIris.y - Math.min(lTop.y, lBot.y)) / Math.max(Math.abs(lBot.y - lTop.y), 1e-4);
+  const rVyRatio = (rIris.y - Math.min(rTop.y, rBot.y)) / Math.max(Math.abs(rBot.y - rTop.y), 1e-4);
+  const hxRatio = Math.max(0, Math.min(1, (lxRatio + rxRatio) / 2));
+  const vyRatio = Math.max(0, Math.min(1, (lVyRatio + rVyRatio) / 2));
   return {
     lx: (lxRatio - 0.5) * 2,
     rx: (rxRatio - 0.5) * 2,
     vy: (vyRatio - 0.5) * 2,
-    hxRatio: (lxRatio + rxRatio) / 2,
+    hxRatio,
     vyRatio,
   };
 }
@@ -356,22 +366,27 @@ function drawEyeLoupe(sourceEl, srcW, srcH, box, dstCanvas, dstCtx, irisLm, them
 }
 
 function drawTimeline() {
-  const w = timelineCanvas.width, h = timelineCanvas.height;
-  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-  tCtx.fillStyle = isDark ? "#0a0f16" : "#f8fafc"; tCtx.fillRect(0, 0, w, h);
-  tCtx.strokeStyle = isDark ? "rgba(148,163,184,0.14)" : "rgba(100,116,139,0.16)"; tCtx.lineWidth = 1;
-  for (let i = 1; i <= 3; i++) { const gy = (h * i) / 4; tCtx.beginPath(); tCtx.moveTo(0, gy); tCtx.lineTo(w, gy); tCtx.stroke(); }
-  if (history.length < 2) return;
-  const drawS = (k, c) => {
-    tCtx.strokeStyle = c; tCtx.lineWidth = 2.1; tCtx.beginPath();
-    history.forEach((pt, idx) => {
-      const x = (idx / (MAX_HISTORY - 1)) * w;
-      const y = h - 7 - Math.max(0, Math.min(1, pt[k])) * (h - 14);
-      if (idx === 0) tCtx.moveTo(x, y); else tCtx.lineTo(x, y);
-    });
-    tCtx.stroke();
-  };
-  drawS("sharp", "#7c3aed"); drawS("jaw", "#d97706"); drawS("blink", "#0284c7"); drawS("smile", "#dc2626");
+  const teleEl = document.getElementById("telemetryEchart");
+  if (teleEl) {
+    renderTelemetryChart(teleEl, history);
+  } else if (timelineCanvas) {
+    const w = timelineCanvas.width, h = timelineCanvas.height;
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    tCtx.fillStyle = isDark ? "#0a0f16" : "#f8fafc"; tCtx.fillRect(0, 0, w, h);
+    tCtx.strokeStyle = isDark ? "rgba(148,163,184,0.14)" : "rgba(100,116,139,0.16)"; tCtx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) { const gy = (h * i) / 4; tCtx.beginPath(); tCtx.moveTo(0, gy); tCtx.lineTo(w, gy); tCtx.stroke(); }
+    if (history.length < 2) return;
+    const drawS = (k, c) => {
+      tCtx.strokeStyle = c; tCtx.lineWidth = 2.1; tCtx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = (idx / (MAX_HISTORY - 1)) * w;
+        const y = h - 7 - Math.max(0, Math.min(1, pt[k])) * (h - 14);
+        if (idx === 0) tCtx.moveTo(x, y); else tCtx.lineTo(x, y);
+      });
+      tCtx.stroke();
+    };
+    drawS("sharp", "#7c3aed"); drawS("jaw", "#d97706"); drawS("blink", "#0284c7"); drawS("smile", "#dc2626");
+  }
 }
 
 function setMeter(key, val) {
@@ -599,16 +614,37 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
   lastBiometrics.quality = camQual;
   renderQualityDiagnostics(camQual);
 
-  // Publish safe, non-identifying gaze/blink tick for the opt-in Eye Control tab
+  // Publish safe, ephemeral in-memory gaze/blink tick for the opt-in Eye Control tab
+  const lookLeftL = b.eyeLookOutLeft || 0, lookRightL = b.eyeLookInLeft || 0;
+  const lookLeftR = b.eyeLookInRight || 0, lookRightR = b.eyeLookOutRight || 0;
+  const lookUp = ((b.eyeLookUpLeft || 0) + (b.eyeLookUpRight || 0)) / 2;
+  const lookDown = ((b.eyeLookDownLeft || 0) + (b.eyeLookDownRight || 0)) / 2;
+  // Blendshape horizontal look in unmirrored camera frame
+  const rawBlendX = 0.5 + (((lookRightL + lookRightR) - (lookLeftL + lookLeftR)) / 4) * 1.15;
+  const rawBlendY = 0.5 + ((lookDown - lookUp) * 0.65);
+
   const gxNorm = mirror ? (1 - gazeOff.hxRatio) : gazeOff.hxRatio;
+  const bxNorm = mirror ? (1 - rawBlendX) : rawBlendX;
   window.EyeTextGazeStream?.onTick({
     facePresent: true,
     gazeX: Math.max(0, Math.min(1, gxNorm)),
     gazeY: Math.max(0, Math.min(1, gazeOff.vyRatio)),
+    blendGazeX: Math.max(0, Math.min(1, bxNorm)),
+    blendGazeY: Math.max(0, Math.min(1, rawBlendY)),
+    yawDeg: pose.yaw,
+    pitchDeg: pose.pitch,
+    mirrored: mirror,
     avgBlink,
+    earL,
+    earR,
     confidence: Math.min(1, Math.max(0.3, symmetry / 100)),
     fps: fpsSmooth,
     latencyMs,
+    sourceEl,
+    srcW,
+    srcH,
+    landmarks: lm,
+    theme: activeTheme,
   });
 
   const md = document.querySelector("details.matrix");
@@ -620,6 +656,21 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
   history.push({ smile, blink: avgBlink, jaw: jawOpen, sharp: Math.min(1, Math.log10(1 + qual.sharpness) / Math.log10(6000)) });
   if (history.length > MAX_HISTORY) history.shift();
   drawTimeline();
+
+  const radarEl = document.getElementById("bioRadarEchart");
+  if (radarEl) {
+    const lightScore = qual.brightness < 40 || qual.brightness > 225 ? 25 : Math.max(30, 100 - Math.abs(qual.brightness - 130) * 0.65);
+    const posePenalty = Math.min(75, Math.abs(pose.yaw) * 1.4 + Math.abs(pose.pitch) * 1.6);
+    const distScore = verg.distanceCm > 0 ? Math.max(15, Math.min(100, 100 - Math.abs(verg.distanceCm - 32) * 1.8)) : 0;
+    renderBioRadarChart(radarEl, {
+      symmetry,
+      sharpNorm: Math.min(100, (qual.sharpness / 350) * 100),
+      lightNorm: lightScore,
+      poseScore: Math.max(15, 100 - posePenalty),
+      eyeOpen: Math.max(0, Math.min(100, (1 - avgBlink) * 100)),
+      distScore,
+    });
+  }
 
   if (opts.autoCap.checked && camQual.ocrSafe && qual.sharpness >= 300 && verg.distanceCm <= 40 && now - lastAutoCapTs > 4500) {
     lastAutoCapTs = now;
@@ -881,3 +932,23 @@ btnExport.onclick = () => {
 };
 opts.mirror.onchange = () => viewportStage.classList.toggle("mirrored", opts.mirror.checked && runningMode === "VIDEO");
 drawTimeline();
+const initRadar = document.getElementById("bioRadarEchart");
+if (initRadar) renderBioRadarChart(initRadar, {});
+window.EyeTextCharts = {
+  refreshTrackerCharts() {
+    drawTimeline();
+    const r = document.getElementById("bioRadarEchart");
+    if (r) {
+      const q = lastBiometrics.quality;
+      renderBioRadarChart(r, {
+        symmetry: lastBiometrics.symmetry,
+        sharpNorm: Math.min(100, (lastBiometrics.sharpness / 350) * 100),
+        lightNorm: q ? (lastBiometrics.brightness < 40 || lastBiometrics.brightness > 225 ? 25 : Math.max(30, 100 - Math.abs(lastBiometrics.brightness - 130) * 0.65)) : 0,
+        poseScore: lastResult ? 80 : 0,
+        eyeOpen: lastResult ? 90 : 0,
+        distScore: lastBiometrics.distanceCm ? Math.max(15, Math.min(100, 100 - Math.abs(lastBiometrics.distanceCm - 32) * 1.8)) : 0,
+      });
+    }
+  },
+};
+ensureECharts().then(() => window.EyeTextCharts.refreshTrackerCharts());

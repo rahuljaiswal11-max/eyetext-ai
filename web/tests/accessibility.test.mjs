@@ -42,7 +42,29 @@ test("Transparency notice distinguishes synthetic benchmarks from real-world acc
 });
 
 test("All referenced local JS, CSS, and media assets exist", () => {
-  for (const rel of ["styles.css", "cv_math.js", "gaze_control.js", "app.js", "tracker.js", "eye_control_ui.js"]) {
+  for (const rel of ["styles.css", "cv_math.js", "gaze_control.js", "charts.js", "app.js", "tracker.js", "eye_control_ui.js"]) {
     assert.ok(fs.existsSync(path.join(publicDir, rel)), `Missing public asset: ${rel}`);
+  }
+});
+
+test("Eye Control visualizers, mode selector, and ECharts containers are wired", () => {
+  for (const id of [
+    "telemetryEchart",
+    "bioRadarEchart",
+    "labSnrCurveEchart",
+    "labHistEchart",
+    "benchBarEchart",
+    "benchScatterEchart",
+    "indSearch",
+    "indFilter",
+    "ecTrackMode",
+    "ecCamPreview",
+    "ecGazeCanvas",
+    "ecSparkEchart",
+    "ecCalDotWrap",
+    "ecCalDotRing",
+    "ecHits",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing element #${id}`);
   }
 });

@@ -5,6 +5,39 @@ import {
   inpaintSpecularHotspots,
   stackBurstFrames,
 } from "/cv_math.js";
+import {
+  ensureECharts,
+  renderBenchBarChart,
+  renderBenchScatterChart,
+  renderLabHistogram,
+  renderLabSnrCurve,
+  resizeAllCharts,
+} from "/charts.js";
+
+let benchRegResults = [];
+let benchIndResults = [];
+let indSortKey = "filename";
+let indSortDir = 1;
+let lastLabGainDb = null;
+let lastLabRgba = null;
+let lastLabThresh = 155;
+
+function refreshAllVisibleCharts() {
+  window.EyeTextCharts?.refreshTrackerCharts?.();
+  if (document.getElementById("labSnrCurveEchart")) {
+    renderLabSnrCurve(document.getElementById("labSnrCurveEchart"), lastLabGainDb, 6);
+  }
+  if (document.getElementById("labHistEchart") && lastLabRgba) {
+    renderLabHistogram(document.getElementById("labHistEchart"), lastLabRgba, lastLabThresh);
+  }
+  if (benchIndResults.length) {
+    renderBenchBarChart(document.getElementById("benchBarEchart"), benchIndResults, "benchInd");
+    renderBenchScatterChart(document.getElementById("benchScatterEchart"), benchIndResults);
+  } else if (benchRegResults.length) {
+    renderBenchBarChart(document.getElementById("benchBarEchart"), benchRegResults, "benchInd");
+  }
+  setTimeout(resizeAllCharts, 60);
+}
 
 // Theme toggle (White Dashboard default)
 const themeBtn = document.getElementById("btnTheme");
@@ -12,6 +45,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   if (themeBtn) themeBtn.textContent = theme === "dark" ? "☀️ White" : "🌙 Dark";
   try { localStorage.setItem("eyetext_theme", theme); } catch {}
+  refreshAllVisibleCharts();
 }
 let savedTheme = "light";
 try { savedTheme = localStorage.getItem("eyetext_theme") || "light"; } catch {}
@@ -30,6 +64,7 @@ function switchTab(name) {
   document.querySelectorAll(".tab-pane").forEach((p) => {
     p.classList.toggle("active", p.id === "tab-" + name);
   });
+  setTimeout(refreshAllVisibleCharts, 40);
 }
 document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
@@ -37,6 +72,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("cli
 fetch("/media/benchmark_report.json")
   .then((r) => r.json())
   .then((data) => {
+    benchRegResults = data.results || [];
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set("kpi-refl", (data.reflection_detection_rate * 100).toFixed(1) + "%");
     set("kpi-acc", (data.avg_char_accuracy * 100).toFixed(1) + "%");
@@ -79,9 +115,61 @@ fetch("/media/benchmark_report.json")
   .catch(() => {});
 
 // Load independent 12-case synthetic stress benchmark
+function renderIndTable() {
+  const body = document.getElementById("indBenchBody");
+  if (!body) return;
+  const q = (document.getElementById("indSearch")?.value || "").trim().toLowerCase();
+  const statusFilter = document.getElementById("indFilter")?.value || "all";
+
+  const filtered = benchIndResults
+    .filter((c) => {
+      if (q && !(`${c.filename} ${c.category} ${c.ground_truth} ${c.prediction}`).toLowerCase().includes(q)) return false;
+      if (statusFilter === "pass" && !c.exact_match) return false;
+      if (statusFilter === "reject" && c.accepted) return false;
+      if (statusFilter === "control" && c.category !== "negative_control") return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const av = a[indSortKey];
+      const bv = b[indSortKey];
+      if (typeof av === "number" && typeof bv === "number") return (av - bv) * indSortDir;
+      return String(av ?? "").localeCompare(String(bv ?? "")) * indSortDir;
+    });
+
+  body.innerHTML = "";
+  filtered.forEach((c) => {
+    const tr = document.createElement("tr");
+    const badge = c.exact_match
+      ? `<span class="badge ok">YES</span>`
+      : (!c.accepted ? `<span class="badge warn">SAFE REJECT</span>` : `<span class="badge red">MISS</span>`);
+    tr.innerHTML =
+      `<td>${c.filename}</td><td>${c.category}</td>` +
+      `<td>${c.ground_truth || "<em>&lt;EMPTY&gt;</em>"}</td>` +
+      `<td><strong>${c.prediction || "<em>&lt;REJECTED&gt;</em>"}</strong></td>` +
+      `<td>${Number(c.confidence).toFixed(1)}%</td>` +
+      `<td>${(c.cer * 100).toFixed(1)}%</td>` +
+      `<td>${badge}</td><td>${Number(c.latency_ms).toFixed(0)} ms</td>`;
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById("indSearch")?.addEventListener("input", renderIndTable);
+document.getElementById("indFilter")?.addEventListener("change", renderIndTable);
+document.querySelectorAll("th[data-sort]").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.sort;
+    if (indSortKey === key) indSortDir *= -1;
+    else { indSortKey = key; indSortDir = 1; }
+    document.querySelectorAll("th[data-sort]").forEach((h) => h.classList.remove("sort-asc", "sort-desc"));
+    th.classList.add(indSortDir === 1 ? "sort-asc" : "sort-desc");
+    renderIndTable();
+  });
+});
+
 fetch("/media/independent_report.json")
   .then((r) => r.json())
   .then((data) => {
+    benchIndResults = data.results || [];
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set("ind-exact", (data.exact_match_rate * 100).toFixed(1) + "%");
     set("ind-cer", (data.avg_cer * 100).toFixed(1) + "%");
@@ -90,23 +178,8 @@ fetch("/media/independent_report.json")
     set("ind-fp", (data.false_positive_rate * 100).toFixed(1) + "%");
     set("ind-lat", Number(data.avg_latency_ms || 0).toFixed(0) + " ms");
 
-    const body = document.getElementById("indBenchBody");
-    if (!body) return;
-    body.innerHTML = "";
-    data.results.forEach((c) => {
-      const tr = document.createElement("tr");
-      const badge = c.exact_match
-        ? `<span class="badge ok">YES</span>`
-        : (!c.accepted ? `<span class="badge warn">SAFE REJECT</span>` : `<span class="badge red">MISS</span>`);
-      tr.innerHTML =
-        `<td>${c.filename}</td><td>${c.category}</td>` +
-        `<td>${c.ground_truth || "<em>&lt;EMPTY&gt;</em>"}</td>` +
-        `<td><strong>${c.prediction || "<em>&lt;REJECTED&gt;</em>"}</strong></td>` +
-        `<td>${Number(c.confidence).toFixed(1)}%</td>` +
-        `<td>${(c.cer * 100).toFixed(1)}%</td>` +
-        `<td>${badge}</td><td>${Number(c.latency_ms).toFixed(0)} ms</td>`;
-      body.appendChild(tr);
-    });
+    renderIndTable();
+    ensureECharts().then(() => refreshAllVisibleCharts());
   })
   .catch(() => {});
 
@@ -143,10 +216,12 @@ function applyRadial(srcData, w, h, k1) {
 }
 
 function updateLabSnr(singleSnr, stackedSnr, gainDb) {
+  lastLabGainDb = gainDb;
   document.getElementById("labSnrVal").textContent = `${gainDb >= 0 ? "+" : ""}${gainDb.toFixed(2)} dB`;
   document.getElementById("labSnrSingle").textContent = `Frame #1 SNR: ${singleSnr.toFixed(2)} dB`;
   document.getElementById("labSnrStacked").textContent = `6× Stack SNR: ${stackedSnr.toFixed(2)} dB`;
   document.getElementById("labSnrFill").style.width = `${Math.max(0, Math.min(100, (gainDb / 10) * 100))}%`;
+  renderLabSnrCurve(document.getElementById("labSnrCurveEchart"), gainDb, 6);
 }
 
 function renderLab(overrideUnwarpRgba = null) {
@@ -276,6 +351,10 @@ function renderLab(overrideUnwarpRgba = null) {
     document.getElementById("labStatus").textContent = `Reflection isolated (${activeCount} px) • Span: ${span.toFixed(0)} • Glint Inpaint: ${useInpaint ? "ON" : "OFF"} • CLAHE: ${useClahe ? "ON" : "OFF"}`;
   }
   ctxBin.putImageData(binImg, 0, 0);
+  lastLabRgba = unwData;
+  lastLabThresh = thresh;
+  renderLabHistogram(document.getElementById("labHistEchart"), unwData, thresh);
+  renderLabSnrCurve(document.getElementById("labSnrCurveEchart"), lastLabGainDb, 6);
 }
 
 // Simulate 6-frame noisy burst stack in Corneal Lab and compute real SNR gain (+dB)

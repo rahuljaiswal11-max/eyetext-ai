@@ -1,6 +1,7 @@
-// Consent-Based Browser-Only Eye-Controlled Computer Assistant MVP
-// Reuses safe gaze/blink ticks from tracker.js without storing video,
-// identifying people, or reading private screen reflections.
+// Consent-Based Browser-Only Eye-Controlled Computer Assistant MVP (Upgraded)
+// Fixes: Hybrid Iris+Head gaze fusion, Z-score standardized calibration, blink freeze,
+// visible non-overlapping calibration targets with live fill ring, Space/Esc shortcuts,
+// live mini camera preview, live gaze trajectory/error map, and Mouse Test mode.
 
 import {
   AdaptiveGazeSmoother,
@@ -9,8 +10,11 @@ import {
   GazeCalibrator,
   clampPointer,
   detectScrollZone,
+  fuseGazeFeatures,
   getCalibrationTargets,
+  trimmedMedian,
 } from "./gaze_control.js";
+import { renderEcSparkline } from "./charts.js";
 
 const calibrator = new GazeCalibrator();
 const smoother = new AdaptiveGazeSmoother();
@@ -21,21 +25,34 @@ const blinkGuard = new BlinkClickGuard({ minMs: 260, maxMs: 950, cooldownMs: 110
 let consentGiven = false;
 let enabled = false;
 let paused = false;
+let trackMode = "hybrid"; // "hybrid" | "iris" | "mouse"
 let trackingLostSince = null;
 let calibrating = false;
 let calTargets = [];
 let calIdx = 0;
-let calSamples = [];
-let calMode = 5;
+let calSamplesX = [];
+let calSamplesY = [];
 let latestSample = null;
+let lastPointerNorm = { x: 0.5, y: 0.5 };
+let lastScrollTs = 0;
 let pendingConfirmAction = null;
+let hitCount = 0;
+let gazeTrail = [];
+let confHistory = [];
+let lastSparkDraw = 0;
+let mouseTestListener = null;
 
-// DOM refs (resolved once DOM is ready)
+const CAL_SETTLE_FRAMES = 6;
+const CAL_COLLECT_FRAMES = 18;
+const CAL_RING_CIRC = 2 * Math.PI * 24;
+const POINTER_CIRC = 2 * Math.PI * 22;
+
 const $ = (id) => document.getElementById(id);
 
 function getElements() {
   return {
     consentChk: $("ecConsent"),
+    trackModeSel: $("ecTrackMode"),
     btnToggle: $("ecBtnToggle"),
     btnPause: $("ecBtnPause"),
     btnCal5: $("ecBtnCal5"),
@@ -50,18 +67,23 @@ function getElements() {
     valSmooth: $("ecValSmooth"),
     valDwell: $("ecValDwell"),
     statusPill: $("ecStatusPill"),
+    camStatusBadge: $("ecCamStatus"),
     calQuality: $("ecCalQuality"),
     calError: $("ecCalError"),
     trackConf: $("ecTrackConf"),
     ecFps: $("ecFps"),
     ecLatency: $("ecLatency"),
+    ecHits: $("ecHits"),
+    ecGazeCoord: $("ecGazeCoord"),
     notice: $("ecNotice"),
     textOut: $("ecTextOut"),
     keyboard: $("ecKeyboard"),
     pointer: $("ecGazePointer"),
     pointerRing: $("ecDwellRingCircle"),
     calOverlay: $("ecCalOverlay"),
-    calDot: $("ecCalDot"),
+    calDotWrap: $("ecCalDotWrap"),
+    calDotRing: $("ecCalDotRing"),
+    calHud: $("ecCalHud"),
     calPrompt: $("ecCalPrompt"),
     calProgress: $("ecCalProgress"),
     calCancel: $("ecCalCancel"),
@@ -74,10 +96,11 @@ function getElements() {
     btnScrollUp: $("ecBtnScrollUp"),
     btnScrollDown: $("ecBtnScrollDown"),
     btnStartCamFromEc: $("ecBtnStartCam"),
+    camPreview: $("ecCamPreview"),
+    gazeCanvas: $("ecGazeCanvas"),
+    sparkEl: $("ecSparkEchart"),
   };
 }
-
-const CIRCUMFERENCE = 2 * Math.PI * 22;
 
 function setPill(el, cls, label) {
   if (!el) return;
@@ -91,10 +114,11 @@ function showNotice(els, msg) {
 
 function hidePointer(els) {
   if (els.pointer) els.pointer.classList.remove("visible");
+  document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
 }
 
 function updateButtons(els) {
-  const ready = consentGiven;
+  const ready = consentGiven || trackMode === "mouse";
   if (els.btnToggle) {
     els.btnToggle.disabled = !ready;
     els.btnToggle.textContent = enabled ? "Disable Eye Control" : "Enable Eye Control";
@@ -105,8 +129,8 @@ function updateButtons(els) {
     els.btnPause.disabled = !enabled;
     els.btnPause.textContent = paused ? "Resume (Space)" : "Pause (Esc)";
   }
-  if (els.btnCal5) els.btnCal5.disabled = !ready;
-  if (els.btnCal9) els.btnCal9.disabled = !ready;
+  if (els.btnCal5) els.btnCal5.disabled = !consentGiven || trackMode === "mouse";
+  if (els.btnCal9) els.btnCal9.disabled = !consentGiven || trackMode === "mouse";
   if (els.btnResetCal) els.btnResetCal.disabled = !calibrator.isCalibrated();
 }
 
@@ -163,11 +187,9 @@ function buildKeyboard(els) {
 
 function handleKey(els, key) {
   if (!els.textOut) return;
-  if (key === "SPACE") {
-    els.textOut.value += " ";
-  } else if (key === "BACK") {
-    els.textOut.value = els.textOut.value.slice(0, -1);
-  } else if (key === "CLEAR") {
+  if (key === "SPACE") els.textOut.value += " ";
+  else if (key === "BACK") els.textOut.value = els.textOut.value.slice(0, -1);
+  else if (key === "CLEAR") {
     askConfirmation(els, "Clear all text typed in the Eye Control message box?", () => {
       els.textOut.value = "";
       showNotice(els, "Message box cleared.");
@@ -178,6 +200,188 @@ function handleKey(els, key) {
   }
 }
 
+/** Render live mirrored camera mini-preview + eye ROI + iris crosshairs inside Eye Control tab */
+function drawCamPreview(els, sample) {
+  const cvs = els.camPreview;
+  if (!cvs) return;
+  const ctx = cvs.getContext("2d");
+  const w = cvs.width, h = cvs.height;
+  ctx.fillStyle = "#080d14";
+  ctx.fillRect(0, 0, w, h);
+
+  if (!sample || !sample.sourceEl || !sample.srcW || !sample.srcH) {
+    ctx.strokeStyle = "rgba(56,198,244,0.22)";
+    ctx.setLineDash([6, 6]);
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(trackMode === "mouse" ? "MOUSE TEST MODE ACTIVE" : "NO LIVE CAMERA FEED", w / 2, h / 2 - 6);
+    ctx.font = "11px sans-serif";
+    ctx.fillStyle = "#64748b";
+    ctx.fillText(
+      trackMode === "mouse" ? "Move your mouse to test dwell-click, keyboard & heatmap" : "Click 'Start Camera' above to view live iris tracking",
+      w / 2,
+      h / 2 + 14,
+    );
+    ctx.textAlign = "left";
+    return;
+  }
+
+  const sc = Math.min(w / sample.srcW, h / sample.srcH);
+  const dw = sample.srcW * sc, dh = sample.srcH * sc;
+  const ox = (w - dw) / 2, oy = (h - dh) / 2;
+
+  ctx.save();
+  if (sample.mirrored) {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(sample.sourceEl, ox, oy, dw, dh);
+
+  const lm = sample.landmarks;
+  if (lm && lm.length >= 478) {
+    const strokeCol = sample.theme?.reticle || "#FF1744";
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 1.6;
+    // Draw left & right eye iris reticles
+    [468, 473].forEach((idx) => {
+      const p = lm[idx];
+      if (!p) return;
+      const ix = ox + p.x * dw;
+      const iy = oy + p.y * dh;
+      ctx.beginPath();
+      ctx.arc(ix, iy, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ix - 11, iy); ctx.lineTo(ix + 11, iy);
+      ctx.moveTo(ix, iy - 11); ctx.lineTo(ix, iy + 11);
+      ctx.stroke();
+    });
+    // Subtle face target frame
+    const box = [33, 263, 10, 152].map((i) => lm[i]);
+    if (box.every(Boolean)) {
+      const minX = Math.min(...box.map((b) => b.x)) * dw + ox - 16;
+      const maxX = Math.max(...box.map((b) => b.x)) * dw + ox + 16;
+      const minY = Math.min(...box.map((b) => b.y)) * dh + oy - 16;
+      const maxY = Math.max(...box.map((b) => b.y)) * dh + oy + 16;
+      ctx.strokeStyle = "rgba(255,42,42,0.7)";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+    }
+  }
+  ctx.restore();
+
+  // HUD pill overlay
+  ctx.fillStyle = "rgba(7,11,17,0.72)";
+  ctx.fillRect(8, 8, 178, 22);
+  ctx.fillStyle = sample.facePresent ? "#34d399" : "#f59e0b";
+  ctx.font = "700 10.5px ui-monospace, monospace";
+  ctx.fillText(
+    sample.facePresent
+      ? `LOCKED · ${trackMode.toUpperCase()} · ${sample.fps.toFixed(0)} FPS`
+      : "SEARCHING FOR FACE...",
+    14,
+    22,
+  );
+}
+
+/** Render live 2D Gaze Coordinate Map + Calibration Error Vectors + Heatmap Trail */
+function drawGazeVisualizer(els, curX, curY) {
+  const cvs = els.gazeCanvas;
+  if (!cvs) return;
+  const ctx = cvs.getContext("2d");
+  const w = cvs.width, h = cvs.height;
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+
+  ctx.fillStyle = dark ? "#0a0f16" : "#f8fafc";
+  ctx.fillRect(0, 0, w, h);
+
+  // Screen quadrant grid
+  ctx.strokeStyle = dark ? "rgba(148,163,184,0.16)" : "rgba(15,23,42,0.10)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo((w * i) / 4, 0); ctx.lineTo((w * i) / 4, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, (h * i) / 4); ctx.lineTo(w, (h * i) / 4); ctx.stroke();
+  }
+  // Safe edge scroll zones indicator
+  if (els.chkScrollZones?.checked) {
+    ctx.fillStyle = "rgba(2,132,199,0.10)";
+    ctx.fillRect(0, 0, w, h * 0.09);
+    ctx.fillRect(0, h * 0.91, w, h * 0.09);
+  }
+
+  // Plot calibration targets vs fitted predictions (error vectors)
+  calibrator.pointDiagnostics.forEach((pt) => {
+    const tx = pt.targetX * w, ty = pt.targetY * h;
+    const px = pt.predX * w, py = pt.predY * h;
+    ctx.strokeStyle = "rgba(245,158,11,0.75)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(px, py); ctx.stroke();
+
+    ctx.strokeStyle = "#0284c7";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(tx, ty, 6, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.fillStyle = "#10b981";
+    ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Plot rolling gaze trail (heatmap fade)
+  gazeTrail.forEach((pt, idx) => {
+    const alpha = ((idx + 1) / gazeTrail.length) * 0.65;
+    ctx.fillStyle = `rgba(255, 23, 68, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(pt.x * w, pt.y * h, 2 + (idx / gazeTrail.length) * 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Current live crosshair
+  const cx = curX * w, cy = curY * h;
+  ctx.strokeStyle = dark ? "#38c6f4" : "#0284c7";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - 15, cy); ctx.lineTo(cx + 15, cy);
+  ctx.moveTo(cx, cy - 15); ctx.lineTo(cx, cy + 15);
+  ctx.stroke();
+
+  // Legend caption
+  ctx.fillStyle = dark ? "#94a3b8" : "#475569";
+  ctx.font = "600 10px ui-monospace, monospace";
+  ctx.fillText("○ Target   ● Fit   ┼ Live Gaze   ■ Error Vector", 8, h - 8);
+}
+
+function positionCalDot(els, target, collectProgress = 0) {
+  if (!els.calDotWrap) return;
+  els.calDotWrap.style.left = `${target.x * 100}%`;
+  els.calDotWrap.style.top = `${target.y * 100}%`;
+
+  // NEVER let the instruction HUD cover the current calibration dot!
+  if (els.calHud) {
+    if (target.y > 0.62) {
+      els.calHud.style.top = "26px";
+      els.calHud.style.bottom = "auto";
+    } else {
+      els.calHud.style.top = "auto";
+      els.calHud.style.bottom = "26px";
+    }
+  }
+
+  if (els.calDotRing) {
+    els.calDotRing.style.strokeDasharray = `${CAL_RING_CIRC}`;
+    els.calDotRing.style.strokeDashoffset = `${CAL_RING_CIRC * (1 - Math.max(0, Math.min(1, collectProgress)))}`;
+  }
+  if (els.calPrompt) {
+    els.calPrompt.textContent = `Look at the glowing red dot (${calIdx + 1}/${calTargets.length}) — follow smoothly with eyes & slight head turn.`;
+  }
+  if (els.calProgress) {
+    const overall = ((calIdx + collectProgress) / Math.max(1, calTargets.length)) * 100;
+    els.calProgress.textContent = `${Math.round(overall)}% (${calIdx + 1}/${calTargets.length})`;
+  }
+}
+
 function finishCalibration(els) {
   calibrating = false;
   els.calOverlay?.classList.remove("open");
@@ -185,23 +389,27 @@ function finishCalibration(els) {
     const res = calibrator.fit();
     if (els.calQuality) els.calQuality.textContent = res.qualityLabel;
     if (els.calError) els.calError.textContent = `${(res.meanErrorNorm * 100).toFixed(1)}% screen`;
-    showNotice(els, `Calibration complete (${res.sampleCount} samples): ${res.qualityLabel}.`);
+    drawGazeVisualizer(els, lastPointerNorm.x, lastPointerNorm.y);
+
+    // Automatically activate Eye Control right after successful calibration so
+    // the user immediately sees the live gaze pointer (Escape pauses anytime).
+    if (consentGiven) {
+      enabled = true;
+      paused = false;
+      smoother.reset();
+      dwell.reset();
+      setPill(els.statusPill, "live", "ACTIVE");
+    }
+
+    if (res.spreadWarning) {
+      showNotice(els, `Calibration finished (${res.qualityLabel}), but low gaze span detected! Switch to Hybrid mode and actually follow each dot while recalibrating.`);
+    } else {
+      showNotice(els, `Calibration complete (${res.sampleCount} pts, error ${(res.meanErrorNorm * 100).toFixed(1)}%): ${res.qualityLabel}. Eye Control is now ACTIVE — press Escape anytime to pause.`);
+    }
   } catch (err) {
-    showNotice(els, err.message || "Calibration failed — ensure your face is visible and retry.");
+    showNotice(els, err.message || "Calibration failed — keep your face visible and retry.");
   }
   updateButtons(els);
-}
-
-function positionCalDot(els, target) {
-  if (!els.calDot) return;
-  els.calDot.style.left = `${target.x * 100}%`;
-  els.calDot.style.top = `${target.y * 100}%`;
-  if (els.calPrompt) {
-    els.calPrompt.textContent = `Look at the glowing target (${calIdx + 1}/${calTargets.length}) and keep your head steady...`;
-  }
-  if (els.calProgress) {
-    els.calProgress.textContent = `${Math.round(((calIdx) / calTargets.length) * 100)}%`;
-  }
 }
 
 function startCalibration(els, points) {
@@ -209,81 +417,39 @@ function startCalibration(els, points) {
     showNotice(els, "Please check the Eye Control consent box first.");
     return;
   }
-  if (!latestSample || !latestSample.facePresent) {
-    showNotice(els, "Start the camera and keep your face centered before calibrating.");
+  if (trackMode === "mouse") {
+    showNotice(els, "Calibration isn't needed in Mouse Test Mode — switch to Hybrid or Iris Only with camera.");
     return;
   }
-  calMode = points;
+  if (!latestSample || !latestSample.facePresent) {
+    showNotice(els, "Click 'Start Camera' first and make sure your face appears in the Live Preview box above.");
+    return;
+  }
   calibrator.reset();
   calTargets = getCalibrationTargets(points);
   calIdx = 0;
-  calSamples = [];
+  calSamplesX = [];
+  calSamplesY = [];
   calibrating = true;
   paused = true;
   hidePointer(els);
   els.calOverlay?.classList.add("open");
-  positionCalDot(els, calTargets[0]);
-  showNotice(els, `${points}-point calibration started. Press Escape anytime to cancel.`);
+  positionCalDot(els, calTargets[0], 0);
+  showNotice(els, `${points}-point calibration started (${trackMode.toUpperCase()} mode). Press Escape anytime to cancel.`);
 }
 
-function feedGazeTick(els, sample) {
-  latestSample = sample;
-  if (els.ecFps) els.ecFps.textContent = sample.fps.toFixed(1);
-  if (els.ecLatency) els.ecLatency.textContent = `${sample.latencyMs.toFixed(0)} ms`;
-  if (els.trackConf) els.trackConf.textContent = sample.facePresent ? `${Math.round(sample.confidence * 100)}%` : "0%";
-
-  // Handle calibration sampling
-  if (calibrating) {
-    if (!sample.facePresent) {
-      if (els.calPrompt) els.calPrompt.textContent = "Face temporarily lost — look back at the camera.";
-      return;
-    }
-    const target = calTargets[calIdx];
-    calSamples.push({ gx: sample.gazeX, gy: sample.gazeY });
-    if (calSamples.length >= 16) {
-      // Average steady fixation samples after skipping initial saccade frames
-      const steady = calSamples.slice(5);
-      const meanX = steady.reduce((s, p) => s + p.gx, 0) / steady.length;
-      const meanY = steady.reduce((s, p) => s + p.gy, 0) / steady.length;
-      calibrator.addSample(meanX, meanY, target.x, target.y);
-      calSamples = [];
-      calIdx++;
-      if (calIdx >= calTargets.length) {
-        finishCalibration(els);
-      } else {
-        positionCalDot(els, calTargets[calIdx]);
-      }
-    }
-    return;
-  }
-
-  if (!enabled || !consentGiven) return;
-
-  const now = performance.now();
-  // Auto-pause on tracking loss (> 1.2s)
-  if (!sample.facePresent) {
-    if (trackingLostSince === null) trackingLostSince = now;
-    if (!paused && now - trackingLostSince > 1200) {
-      pauseAssistant(els, "Auto-paused: face tracking lost. Re-align and click Resume.");
-    }
-    return;
-  }
-  trackingLostSince = null;
-  if (paused) return;
-
-  setPill(els.statusPill, "live", "ACTIVE");
-
-  // Map gaze -> viewport pixels with adaptive smoothing
-  const sens = parseFloat(els.rngSens?.value || "1.0");
-  const smooth = parseFloat(els.rngSmooth?.value || "0.5");
-  const rawPred = calibrator.predict(sample.gazeX, sample.gazeY, sens);
-  const smoothed = smoother.update(rawPred.x, rawPred.y, smooth);
+function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performance.now()) {
   const clamped = clampPointer(
-    smoothed.x * window.innerWidth,
-    smoothed.y * window.innerHeight,
+    normX * window.innerWidth,
+    normY * window.innerHeight,
     window.innerWidth,
     window.innerHeight,
   );
+
+  // Rolling trail & coord telemetry
+  gazeTrail.push({ x: normX, y: normY });
+  if (gazeTrail.length > 36) gazeTrail.shift();
+  if (els.ecGazeCoord) els.ecGazeCoord.textContent = `${Math.round(normX * 100)}%, ${Math.round(normY * 100)}%`;
 
   // Move pointer reticle
   if (els.pointer) {
@@ -292,16 +458,16 @@ function feedGazeTick(els, sample) {
     els.pointer.style.top = `${clamped.y}px`;
   }
 
-  // Optional hands-free edge scrolling
-  if (els.chkScrollZones?.checked) {
-    const zone = detectScrollZone(smoothed.y, 0.09);
-    if (zone === "up") window.scrollBy({ top: -10, behavior: "instant" });
-    else if (zone === "down") window.scrollBy({ top: 10, behavior: "instant" });
+  // Throttled hands-free edge scrolling (gentle 18px every 70ms max)
+  if (els.chkScrollZones?.checked && now - lastScrollTs > 70) {
+    const zone = detectScrollZone(normY, 0.09);
+    if (zone === "up") { window.scrollBy({ top: -22, behavior: "instant" }); lastScrollTs = now; }
+    else if (zone === "down") { window.scrollBy({ top: 22, behavior: "instant" }); lastScrollTs = now; }
   }
 
   // Hit-test gaze-interactive controls inside the web app
   const el = document.elementFromPoint(clamped.x, clamped.y);
-  const target = el?.closest?.("[data-ec-target], button.ec-action, .ec-key");
+  const target = el?.closest?.("[data-ec-target], button.ec-action, .ec-key, .ec-target-pad");
   const targetId = target ? (target.dataset.ecTarget || target.id || target.textContent) : null;
 
   document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
@@ -311,59 +477,214 @@ function feedGazeTick(els, sample) {
   dwell.dwellMs = parseInt(els.rngDwell?.value || "1100", 10);
   const dState = dwell.update(targetId, now);
   if (els.pointerRing) {
-    els.pointerRing.style.strokeDasharray = `${CIRCUMFERENCE}`;
-    els.pointerRing.style.strokeDashoffset = `${CIRCUMFERENCE * (1 - dState.progress)}`;
+    els.pointerRing.style.strokeDasharray = `${POINTER_CIRC}`;
+    els.pointerRing.style.strokeDashoffset = `${POINTER_CIRC * (1 - dState.progress)}`;
   }
   if (dState.triggered && target) {
     target.click();
-    showNotice(els, `Dwell-clicked: ${target.textContent?.trim() || "button"}`);
+    showNotice(els, `Dwell-clicked: ${target.textContent?.trim() || "target"}`);
   }
 
   // Optional blink-to-click (strict sustained-blink guard)
-  if (els.chkBlink?.checked) {
-    const bState = blinkGuard.update(sample.avgBlink, now);
+  if (els.chkBlink?.checked && trackMode !== "mouse") {
+    const bState = blinkGuard.update(avgBlink, now);
     if (bState.triggered && target) {
       target.click();
-      showNotice(els, `Blink-clicked (${bState.durationMs.toFixed(0)} ms): ${target.textContent?.trim() || "button"}`);
+      showNotice(els, `Blink-clicked (${bState.durationMs.toFixed(0)} ms): ${target.textContent?.trim() || "target"}`);
     }
   }
+
+  drawGazeVisualizer(els, normX, normY);
+}
+
+function feedGazeTick(els, sample) {
+  latestSample = sample;
+  if (els.ecFps) els.ecFps.textContent = sample.fps.toFixed(1);
+  if (els.ecLatency) els.ecLatency.textContent = `${sample.latencyMs.toFixed(0)} ms`;
+  if (els.trackConf) els.trackConf.textContent = sample.facePresent ? `${Math.round(sample.confidence * 100)}%` : "0%";
+
+  drawCamPreview(els, sample);
+
+  // Track confidence & eye openness sparkline (throttled ~5Hz for smooth perf)
+  const now = performance.now();
+  confHistory.push({ conf: sample.facePresent ? sample.confidence : 0, blink: sample.avgBlink || 0 });
+  if (confHistory.length > 60) confHistory.shift();
+  if (els.sparkEl && now - lastSparkDraw > 180) {
+    lastSparkDraw = now;
+    renderEcSparkline(els.sparkEl, confHistory);
+  }
+
+  if (trackMode === "mouse") return;
+
+  const fused = fuseGazeFeatures(sample, trackMode);
+
+  // Handle calibration sampling with settle skip, blink reject & live dot ring
+  if (calibrating) {
+    if (!sample.facePresent) {
+      if (els.calPrompt) els.calPrompt.textContent = "Face temporarily lost — look back at the camera.";
+      return;
+    }
+    if ((sample.avgBlink || 0) > 0.42) {
+      if (els.calPrompt) els.calPrompt.textContent = "Blink detected — keep eyes open on the dot...";
+      return;
+    }
+    const target = calTargets[calIdx];
+    calSamplesX.push(fused.x);
+    calSamplesY.push(fused.y);
+    const collected = Math.max(0, calSamplesX.length - CAL_SETTLE_FRAMES);
+    positionCalDot(els, target, collected / CAL_COLLECT_FRAMES);
+
+    if (calSamplesX.length >= CAL_SETTLE_FRAMES + CAL_COLLECT_FRAMES) {
+      const mx = trimmedMedian(calSamplesX.slice(CAL_SETTLE_FRAMES));
+      const my = trimmedMedian(calSamplesY.slice(CAL_SETTLE_FRAMES));
+      calibrator.addSample(mx, my, target.x, target.y);
+      calSamplesX = [];
+      calSamplesY = [];
+      calIdx++;
+      if (calIdx >= calTargets.length) {
+        finishCalibration(els);
+      } else {
+        positionCalDot(els, calTargets[calIdx], 0);
+      }
+    }
+    return;
+  }
+
+  // Always update visualizer dot when face present (even before clicking Enable)
+  const sens = parseFloat(els.rngSens?.value || "1.0");
+  const smooth = parseFloat(els.rngSmooth?.value || "0.5");
+
+  // Freeze gaze coordinate during blinks so intentional blink-click doesn't drag off-target!
+  let normX = lastPointerNorm.x;
+  let normY = lastPointerNorm.y;
+  if (sample.facePresent && (sample.avgBlink || 0) < 0.38) {
+    const rawPred = calibrator.predict(fused.x, fused.y, sens);
+    const smoothed = smoother.update(rawPred.x, rawPred.y, smooth);
+    normX = smoothed.x;
+    normY = smoothed.y;
+    lastPointerNorm = { x: normX, y: normY };
+  }
+
+  if (!enabled || !consentGiven) {
+    if (sample.facePresent) {
+      gazeTrail.push({ x: normX, y: normY });
+      if (gazeTrail.length > 20) gazeTrail.shift();
+      drawGazeVisualizer(els, normX, normY);
+    }
+    return;
+  }
+
+  // Auto-pause on tracking loss (> 1.2s)
+  if (!sample.facePresent) {
+    if (trackingLostSince === null) trackingLostSince = now;
+    if (!paused && now - trackingLostSince > 1200) {
+      pauseAssistant(els, "Auto-paused: face tracking lost. Re-align and click Resume or press Space.");
+    }
+    return;
+  }
+  trackingLostSince = null;
+  if (paused) return;
+
+  setPill(els.statusPill, "live", "ACTIVE");
+  applyPointerAndInteract(els, normX, normY, sample.avgBlink || 0, now);
+}
+
+function detachMouseTest() {
+  if (mouseTestListener) {
+    window.removeEventListener("mousemove", mouseTestListener);
+    mouseTestListener = null;
+  }
+}
+
+function attachMouseTest(els) {
+  detachMouseTest();
+  mouseTestListener = (e) => {
+    if (trackMode !== "mouse" || !enabled || paused) return;
+    const nx = Math.max(0, Math.min(1, e.clientX / Math.max(1, window.innerWidth)));
+    const ny = Math.max(0, Math.min(1, e.clientY / Math.max(1, window.innerHeight)));
+    lastPointerNorm = { x: nx, y: ny };
+    applyPointerAndInteract(els, nx, ny, 0, performance.now());
+  };
+  window.addEventListener("mousemove", mouseTestListener);
 }
 
 export function initEyeControlUI() {
   const els = getElements();
   if (!els.btnToggle) return;
   buildKeyboard(els);
+  drawCamPreview(els, null);
+  drawGazeVisualizer(els, 0.5, 0.5);
+
+  // Practice target pads (verify dwell-click accuracy visually)
+  document.querySelectorAll(".ec-target-pad").forEach((pad) => {
+    pad.addEventListener("click", () => {
+      hitCount++;
+      if (els.ecHits) els.ecHits.textContent = String(hitCount);
+      pad.classList.add("hit");
+      setTimeout(() => pad.classList.remove("hit"), 450);
+    });
+  });
+
+  els.trackModeSel?.addEventListener("change", () => {
+    trackMode = els.trackModeSel.value || "hybrid";
+    smoother.reset();
+    dwell.reset();
+    if (trackMode === "mouse") {
+      enabled = true;
+      paused = false;
+      attachMouseTest(els);
+      setPill(els.statusPill, "live", "MOUSE TEST");
+      showNotice(els, "Mouse Test Mode active — move mouse over any key or practice pad to test dwell-to-click without a webcam.");
+    } else {
+      detachMouseTest();
+      if (!consentGiven) {
+        enabled = false;
+        hidePointer(els);
+        setPill(els.statusPill, "", "CONSENT REQUIRED");
+      } else {
+        setPill(els.statusPill, enabled ? "live" : "ready", enabled ? "ACTIVE" : "OPTED IN");
+      }
+      showNotice(els, `Switched to ${trackMode === "hybrid" ? "Hybrid (Iris + Head Pose — recommended)" : "Iris Only"} mode.`);
+    }
+    drawCamPreview(els, latestSample);
+    updateButtons(els);
+  });
 
   els.consentChk?.addEventListener("change", () => {
     consentGiven = Boolean(els.consentChk.checked);
-    if (!consentGiven) {
+    if (!consentGiven && trackMode !== "mouse") {
       enabled = false;
       calibrating = false;
       els.calOverlay?.classList.remove("open");
       hidePointer(els);
       setPill(els.statusPill, "", "CONSENT REQUIRED");
       showNotice(els, "Eye Control disabled. Camera data is never stored.");
-    } else {
+    } else if (consentGiven) {
       setPill(els.statusPill, "ready", "OPTED IN");
-      showNotice(els, "Consent confirmed. Start the camera and run 5- or 9-point calibration.");
+      showNotice(els, "Consent confirmed! Click 'Start Camera', then '5-Point Calibrate' (Hybrid mode recommended).");
     }
     updateButtons(els);
   });
 
   els.btnToggle.addEventListener("click", () => {
-    if (!consentGiven) return;
+    if (!consentGiven && trackMode !== "mouse") return;
     enabled = !enabled;
     paused = false;
     smoother.reset();
     dwell.reset();
     blinkGuard.reset();
+    if (trackMode === "mouse" && enabled) attachMouseTest(els);
+    else detachMouseTest();
+
     if (!enabled) {
       hidePointer(els);
       setPill(els.statusPill, "ready", "OPTED IN");
       showNotice(els, "Eye Control turned off.");
     } else {
-      setPill(els.statusPill, "live", "ACTIVE");
-      showNotice(els, "Eye Control active. Press Escape anytime for emergency pause.");
+      setPill(els.statusPill, "live", trackMode === "mouse" ? "MOUSE TEST" : "ACTIVE");
+      showNotice(els, calibrator.isCalibrated() || trackMode === "mouse"
+        ? "Eye Control active. Press Escape to pause or Space to resume."
+        : "Eye Control active (uncalibrated). Run 5-Point Calibrate for much better accuracy!");
     }
     updateButtons(els);
   });
@@ -373,7 +694,7 @@ export function initEyeControlUI() {
     if (paused) {
       paused = false;
       trackingLostSince = null;
-      setPill(els.statusPill, "live", "ACTIVE");
+      setPill(els.statusPill, "live", trackMode === "mouse" ? "MOUSE TEST" : "ACTIVE");
       showNotice(els, "Eye Control resumed.");
     } else {
       pauseAssistant(els, "Paused by user.");
@@ -392,8 +713,10 @@ export function initEyeControlUI() {
   els.btnResetCal?.addEventListener("click", () => {
     askConfirmation(els, "Reset saved gaze calibration data for this session?", () => {
       calibrator.reset();
+      gazeTrail = [];
       if (els.calQuality) els.calQuality.textContent = "Uncalibrated";
       if (els.calError) els.calError.textContent = "—";
+      drawGazeVisualizer(els, 0.5, 0.5);
       showNotice(els, "Calibration reset.");
       updateButtons(els);
     });
@@ -416,10 +739,9 @@ export function initEyeControlUI() {
 
   els.btnStartCamFromEc?.addEventListener("click", () => {
     $("btnStartLive")?.click();
-    showNotice(els, "Starting local camera stream...");
+    showNotice(els, "Initializing camera and 478-landmark tracking model...");
   });
 
-  // Live slider labels
   const syncSliders = () => {
     if (els.valSens) els.valSens.textContent = `${parseFloat(els.rngSens.value).toFixed(1)}×`;
     if (els.valSmooth) els.valSmooth.textContent = parseFloat(els.rngSmooth.value).toFixed(2);
@@ -430,7 +752,6 @@ export function initEyeControlUI() {
   els.rngDwell?.addEventListener("input", syncSliders);
   syncSliders();
 
-  // Confirmation modal
   els.confirmYes?.addEventListener("click", () => {
     const fn = pendingConfirmAction;
     closeConfirmation(els);
@@ -438,8 +759,9 @@ export function initEyeControlUI() {
   });
   els.confirmNo?.addEventListener("click", () => closeConfirmation(els));
 
-  // Emergency Escape shortcut — immediately cancels calibration or pauses Eye Control
+  // Keyboard shortcuts: Escape (emergency pause/cancel) + Space (resume/toggle when paused)
   document.addEventListener("keydown", (e) => {
+    const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
     if (e.key === "Escape") {
       if (els.confirmModal?.classList.contains("open")) {
         closeConfirmation(els);
@@ -454,13 +776,30 @@ export function initEyeControlUI() {
       if (enabled && !paused) {
         pauseAssistant(els, "Emergency pause triggered via Escape key.");
       }
+    } else if (e.code === "Space" && !inInput && enabled && paused && !calibrating) {
+      e.preventDefault();
+      paused = false;
+      trackingLostSince = null;
+      setPill(els.statusPill, "live", trackMode === "mouse" ? "MOUSE TEST" : "ACTIVE");
+      showNotice(els, "Eye Control resumed via Space.");
+      updateButtons(els);
     }
   });
 
-  // Register safe gaze listener for tracker.js
+  // Register safe gaze + status listener for tracker.js
   window.EyeTextGazeStream = {
     onTick(sample) {
       feedGazeTick(els, sample);
+    },
+    onStatus(state, label) {
+      if (els.camStatusBadge) {
+        setPill(els.camStatusBadge, state, `CAM: ${label}`);
+      }
+      if (state === "err") {
+        showNotice(els, `Camera error: ${label}. Check browser camera permissions or switch to Mouse Test Mode.`);
+      } else if (state === "live" && consentGiven && !calibrator.isCalibrated()) {
+        showNotice(els, "Camera live! Click '5-Point Calibrate' (or '9-Point Calibrate') to map gaze to screen.");
+      }
     },
   };
 

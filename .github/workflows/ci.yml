@@ -39,6 +39,7 @@ jobs:
           node --check web/server.js
           node --input-type=module --check < web/public/cv_math.js
           node --input-type=module --check < web/public/gaze_control.js
+          node --input-type=module --check < web/public/charts.js
           node --input-type=module --check < web/public/app.js
           node --input-type=module --check < web/public/tracker.js
           node --input-type=module --check < web/public/eye_control_ui.js

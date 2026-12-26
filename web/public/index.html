@@ -161,14 +161,11 @@
           </div>
 
           <div class="card">
-            <div class="card-head"><h2>Real-Time Pattern &amp; Adaptive Sharpness Timeline</h2></div>
-            <canvas id="timelineCanvas" width="900" height="108"></canvas>
-            <div class="legend-row">
-              <span><i class="legend-dot" style="background:#dc2626;"></i>Smile</span>
-              <span><i class="legend-dot" style="background:#0284c7;"></i>Eye Blink</span>
-              <span><i class="legend-dot" style="background:#d97706;"></i>Jaw Open</span>
-              <span><i class="legend-dot" style="background:#7c3aed;"></i>Sharpness (log-scaled)</span>
+            <div class="card-head">
+              <h2>Real-Time Pattern &amp; Adaptive Sharpness Telemetry</h2>
+              <span class="badge ok">LIVE CHART</span>
             </div>
+            <div id="telemetryEchart" class="echart-box" style="height:175px;"></div>
           </div>
         </div>
 
@@ -196,6 +193,14 @@
               <div class="kpi"><div class="lbl">Landmarks</div><div class="val red" id="mLandmarks">0</div></div>
               <div class="kpi"><div class="lbl">Expression</div><div class="val" id="mMood" style="font-size:13px;">—</div></div>
             </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Biometric Readiness Radar</h2>
+              <span class="mode-badge sim">6-AXIS</span>
+            </div>
+            <div id="bioRadarEchart" class="echart-box" style="height:210px;"></div>
           </div>
 
           <div class="card">
@@ -320,6 +325,17 @@
               </div>
             </div>
 
+            <div class="chart-pair">
+              <div class="chart-card">
+                <div class="chart-title">Burst SNR Scaling Curve (Theoretical vs. Measured)</div>
+                <div id="labSnrCurveEchart" class="echart-box" style="height:170px;"></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-title">Unwarped Patch Luminance Histogram (Threshold / Glint)</div>
+                <div id="labHistEchart" class="echart-box" style="height:170px;"></div>
+              </div>
+            </div>
+
             <div class="ocr-panel">
               <div>
                 <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--dim);">Real Recognized Text Output</div>
@@ -384,7 +400,18 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h2>Independent Synthetic Stress Benchmark (12 Cases, 3 Negative Controls) <span class="mode-badge sim">SYNTHETIC</span></h2></div>
+        <div class="card-head">
+          <h2>Independent Synthetic Stress Benchmark (12 Cases, 3 Negative Controls) <span class="mode-badge sim">SYNTHETIC</span></h2>
+          <div class="table-toolbar">
+            <input type="search" id="indSearch" class="table-search" placeholder="Search case, text..." aria-label="Search benchmark cases" />
+            <select id="indFilter" class="table-select" aria-label="Filter benchmark status">
+              <option value="all">All Status</option>
+              <option value="pass">Exact Match Only</option>
+              <option value="reject">Safely Rejected</option>
+              <option value="control">Negative Controls</option>
+            </select>
+          </div>
+        </div>
         <div class="kpi-row" style="margin-bottom:12px;">
           <div class="kpi"><div class="lbl">Exact Match</div><div class="val green" id="ind-exact">—</div></div>
           <div class="kpi"><div class="lbl">Avg CER</div><div class="val amber" id="ind-cer">—</div></div>
@@ -393,10 +420,29 @@
           <div class="kpi"><div class="lbl">False Positives</div><div class="val green" id="ind-fp">—</div></div>
           <div class="kpi"><div class="lbl">Avg Latency</div><div class="val" id="ind-lat">—</div></div>
         </div>
+        <div class="chart-pair" style="margin-bottom:14px;">
+          <div class="chart-card">
+            <div class="chart-title">Accuracy, Confidence &amp; CER per Case (%)</div>
+            <div id="benchBarEchart" class="echart-box" style="height:245px;"></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Latency vs. Confidence Distribution</div>
+            <div id="benchScatterEchart" class="echart-box" style="height:245px;"></div>
+          </div>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Case</th><th>Category</th><th>Ground Truth</th><th>Prediction</th><th>Conf</th><th>CER</th><th>Status</th><th>Latency</th></tr>
+              <tr>
+                <th data-sort="filename" class="sortable">Case ⇅</th>
+                <th data-sort="category" class="sortable">Category ⇅</th>
+                <th data-sort="ground_truth" class="sortable">Ground Truth ⇅</th>
+                <th data-sort="prediction" class="sortable">Prediction ⇅</th>
+                <th data-sort="confidence" class="sortable">Conf ⇅</th>
+                <th data-sort="cer" class="sortable">CER ⇅</th>
+                <th>Status</th>
+                <th data-sort="latency_ms" class="sortable">Latency ⇅</th>
+              </tr>
             </thead>
             <tbody id="indBenchBody"></tbody>
           </table>
@@ -457,7 +503,33 @@
           <input type="checkbox" id="ecConsent" />
           <span>Opt-In Eye Control Consent: I enable local-only gaze pointer control for my own computer inside this browser tab. No video is stored, no identity is tracked, and eye reflections are never read in this mode.</span>
         </label>
-        <span id="ecStatusPill" class="status-pill"><span class="status-dot"></span><span>CONSENT REQUIRED</span></span>
+        <div class="btn-row">
+          <span id="ecCamStatus" class="status-pill"><span class="status-dot"></span><span>CAM: IDLE</span></span>
+          <span id="ecStatusPill" class="status-pill"><span class="status-dot"></span><span>CONSENT REQUIRED</span></span>
+        </div>
+      </div>
+
+      <!-- Live Visualizers Row: Camera Mini-Preview + Gaze Trajectory/Error Map -->
+      <div class="ec-viz-grid">
+        <div class="card ec-viz-card">
+          <div class="card-head">
+            <h2>Live Camera &amp; Iris Lock Preview</h2>
+            <select id="ecTrackMode" class="table-select" aria-label="Eye tracking mode">
+              <option value="hybrid">Hybrid (Iris + Head — Recommended)</option>
+              <option value="iris">Iris Only (Head Steady)</option>
+              <option value="mouse">Mouse Test (No Camera)</option>
+            </select>
+          </div>
+          <canvas id="ecCamPreview" width="480" height="250" class="ec-preview-canvas"></canvas>
+        </div>
+
+        <div class="card ec-viz-card">
+          <div class="card-head">
+            <h2>Gaze Coordinate Map &amp; Calibration Error</h2>
+            <span class="mode-badge sim" id="ecGazeCoord">50%, 50%</span>
+          </div>
+          <canvas id="ecGazeCanvas" width="480" height="250" class="ec-gaze-canvas"></canvas>
+        </div>
       </div>
 
       <div class="ec-grid">
@@ -479,11 +551,18 @@
               <button type="button" class="ec-action" id="ecBtnClearText" data-ec-target="clear-text">🗑 Clear Text</button>
             </div>
 
+            <div class="ec-practice-row">
+              <button type="button" class="ec-target-pad" data-ec-target="pad-1">Target A</button>
+              <button type="button" class="ec-target-pad" data-ec-target="pad-2">Target B</button>
+              <button type="button" class="ec-target-pad" data-ec-target="pad-3">Target C</button>
+              <button type="button" class="ec-target-pad" data-ec-target="pad-4">Target D</button>
+            </div>
+
             <label class="ctrl" for="ecTextOut">Typed Message (Dwell or Click Keys Below)</label>
             <textarea id="ecTextOut" class="ec-text-area" placeholder="Look at keys on the on-screen keyboard to type hands-free..."></textarea>
 
             <div id="ecKeyboard" class="ec-keyboard" aria-label="Accessible on-screen keyboard"></div>
-            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite">Check the consent box above to begin Eye Control onboarding.</div>
+            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite">Check the consent box above to begin — or switch Mode to "Mouse Test (No Camera)" to test dwell-click right now.</div>
           </div>
         </div>
 
@@ -500,16 +579,22 @@
               <div class="bio-box"><div class="lbl">Mean Error</div><div class="val" id="ecCalError">—</div></div>
               <div class="bio-box"><div class="lbl">Track Conf</div><div class="val" id="ecTrackConf">0%</div></div>
               <div class="bio-box"><div class="lbl">FPS / Lat</div><div class="val"><span id="ecFps">0</span> / <span id="ecLatency">0 ms</span></div></div>
+              <div class="bio-box highlight" style="grid-column: span 2;"><div class="lbl">Practice Dwell Hits</div><div class="val" id="ecHits">0</div></div>
             </div>
 
-            <label class="ctrl" for="ecSens">Pointer Sensitivity: <strong id="ecValSens">1.0×</strong></label>
-            <input id="ecSens" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+            <div style="margin-top:10px;">
+              <div class="chart-title">Tracking Confidence &amp; Eye Openness (%)</div>
+              <div id="ecSparkEchart" class="echart-box" style="height:120px;"></div>
+            </div>
 
-            <label class="ctrl" for="ecSmooth">Adaptive Smoothing: <strong id="ecValSmooth">0.50</strong></label>
-            <input id="ecSmooth" type="range" min="0.1" max="0.95" step="0.05" value="0.50" />
+            <label class="ctrl" for="ecSens">Pointer Sensitivity: <strong id="ecValSens">1.2×</strong></label>
+            <input id="ecSens" type="range" min="0.5" max="2.2" step="0.1" value="1.2" />
 
-            <label class="ctrl" for="ecDwell">Dwell-to-Click Duration: <strong id="ecValDwell">1100 ms</strong></label>
-            <input id="ecDwell" type="range" min="400" max="2500" step="100" value="1100" />
+            <label class="ctrl" for="ecSmooth">Adaptive Smoothing: <strong id="ecValSmooth">0.55</strong></label>
+            <input id="ecSmooth" type="range" min="0.1" max="0.95" step="0.05" value="0.55" />
+
+            <label class="ctrl" for="ecDwell">Dwell-to-Click Duration: <strong id="ecValDwell">1000 ms</strong></label>
+            <input id="ecDwell" type="range" min="400" max="2500" step="100" value="1000" />
 
             <label class="ctrl" style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;">
               <input id="ecBlinkClick" type="checkbox" /> Optional Blink-Click (260–950 ms guard)
@@ -517,7 +602,7 @@
             <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
               <input id="ecScrollZones" type="checkbox" /> Hands-Free Edge Scroll Zones
             </label>
-            <div class="privacy-note">Emergency Stop: press <strong>Escape</strong> anytime to instantly pause and hide the gaze pointer. Desktop-wide control requires a separate opt-in OS accessibility companion (see <code>docs/DESKTOP_COMPANION_DESIGN.md</code>).</div>
+            <div class="privacy-note">Emergency Stop: press <strong>Escape</strong> anytime to pause/cancel, or <strong>Space</strong> to resume. Desktop-wide control requires a separate opt-in OS accessibility companion (see <code>docs/DESKTOP_COMPANION_DESIGN.md</code>).</div>
           </div>
         </div>
       </div>
@@ -562,13 +647,19 @@
     <div class="dot"></div>
   </div>
 
-  <!-- Guided 5/9-Point Calibration Overlay -->
+  <!-- Guided 5/9-Point Calibration Overlay (Non-overlapping dot with live progress ring) -->
   <div id="ecCalOverlay" class="ec-cal-overlay" role="dialog" aria-modal="true" aria-label="Gaze Calibration">
-    <div id="ecCalDot" class="ec-cal-dot"></div>
-    <div class="ec-cal-hud">
-      <h3 style="margin:0 0 8px;">Guided Gaze Calibration</h3>
-      <p id="ecCalPrompt" style="margin:0 0 8px;color:#cbd5e1;font-size:14px;">Look directly at the glowing red dot.</p>
-      <div id="ecCalProgress" style="font-family:var(--mono);font-size:18px;font-weight:800;color:#38bdf8;margin-bottom:12px;">0%</div>
+    <div id="ecCalDotWrap" class="ec-cal-dot-wrap">
+      <svg viewBox="0 0 60 60" class="ec-cal-ring-svg">
+        <circle class="ring-bg" cx="30" cy="30" r="24"></circle>
+        <circle id="ecCalDotRing" class="ring-fg" cx="30" cy="30" r="24"></circle>
+      </svg>
+      <div class="ec-cal-dot"></div>
+    </div>
+    <div id="ecCalHud" class="ec-cal-hud">
+      <h3 style="margin:0 0 6px;">Guided Gaze Calibration</h3>
+      <p id="ecCalPrompt" style="margin:0 0 6px;color:#cbd5e1;font-size:13.5px;">Look directly at the glowing red dot.</p>
+      <div id="ecCalProgress" style="font-family:var(--mono);font-size:16px;font-weight:800;color:#38bdf8;margin-bottom:10px;">0%</div>
       <button type="button" class="btn small" id="ecCalCancel">Cancel (Esc)</button>
     </div>
   </div>

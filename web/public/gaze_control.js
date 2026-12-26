@@ -1,4 +1,4 @@
-// Pure ESM Reusable Gaze Calibration, Smoothing, Dwell & Blink-Click Safety Module
+// Pure ESM Reusable Gaze Calibration, Fusion, Smoothing, Dwell & Blink-Click Safety Module
 // Shared by the browser Eye Control tab and automated Node.js regression tests.
 
 /** Normalized calibration target layouts (x, y in [0..1] viewport space). */
@@ -17,9 +17,9 @@ export function getCalibrationTargets(count = 5) {
     ];
   }
   return [
-    { id: "mc", x: 0.50, y: 0.50 },
     { id: "tl", x: 0.14, y: 0.16 },
     { id: "tr", x: 0.86, y: 0.16 },
+    { id: "mc", x: 0.50, y: 0.50 },
     { id: "bl", x: 0.14, y: 0.84 },
     { id: "br", x: 0.86, y: 0.84 },
   ];
@@ -39,12 +39,65 @@ export function detectScrollZone(yNorm, zoneRatio = 0.11) {
   return "none";
 }
 
-/** Velocity-adaptive exponential moving average smoother for gaze stability. */
+/** Compute robust trimmed median of a numeric array (resists outlier gaze jumps). */
+export function trimmedMedian(values) {
+  if (!values || !values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const trim = sorted.length >= 6 ? Math.floor(sorted.length * 0.2) : 0;
+  const sliced = sorted.slice(trim, sorted.length - trim);
+  const mid = Math.floor(sliced.length / 2);
+  if (sliced.length % 2 === 1) return sliced[mid];
+  return (sliced[mid - 1] + sliced[mid]) / 2;
+}
+
+/**
+ * Fuse normalized iris gaze (irisX, irisY in [0..1]), optional head pose
+ * (yawDeg, pitchDeg), and optional blendshape gaze shifts into a stable
+ * normalized gaze coordinate [0..1] suitable for standard webcams.
+ */
+export function fuseGazeFeatures(sample = {}, mode = "hybrid") {
+  const irisX = Number.isFinite(sample.gazeX) ? sample.gazeX : 0.5;
+  const irisY = Number.isFinite(sample.gazeY) ? sample.gazeY : 0.5;
+
+  if (mode === "iris") {
+    return {
+      x: Math.max(0, Math.min(1, irisX)),
+      y: Math.max(0, Math.min(1, irisY)),
+    };
+  }
+
+  // Head pose contribution (natural 12–16 deg sweep covers monitor width)
+  const yawDeg = Number.isFinite(sample.yawDeg) ? sample.yawDeg : 0;
+  const pitchDeg = Number.isFinite(sample.pitchDeg) ? sample.pitchDeg : 0;
+  const mirror = Boolean(sample.mirrored);
+  const yawSigned = mirror ? -yawDeg : yawDeg;
+
+  const headX = 0.5 + yawSigned / 34;
+  const headY = 0.5 - pitchDeg / 26;
+
+  // Blendshape eye-look contribution (already normalized by MediaPipe 3D model)
+  const blendX = Number.isFinite(sample.blendGazeX) ? sample.blendGazeX : null;
+  const blendY = Number.isFinite(sample.blendGazeY) ? sample.blendGazeY : null;
+
+  const eyeX = blendX !== null ? irisX * 0.45 + blendX * 0.55 : irisX;
+  const eyeY = blendY !== null ? irisY * 0.35 + blendY * 0.65 : irisY;
+
+  // Hybrid fusion: prioritizes eye signal while stabilizing with gentle head pose
+  const fusedX = eyeX * 0.58 + headX * 0.42;
+  const fusedY = eyeY * 0.52 + headY * 0.48;
+  return {
+    x: Math.max(0, Math.min(1, fusedX)),
+    y: Math.max(0, Math.min(1, fusedY)),
+  };
+}
+
+/** Velocity-adaptive exponential moving average smoother with dead-zone jitter lock. */
 export class AdaptiveGazeSmoother {
-  constructor({ minAlpha = 0.10, maxAlpha = 0.58, speedScale = 6.5 } = {}) {
+  constructor({ minAlpha = 0.10, maxAlpha = 0.62, speedScale = 6.5, deadZone = 0.004 } = {}) {
     this.minAlpha = minAlpha;
     this.maxAlpha = maxAlpha;
     this.speedScale = speedScale;
+    this.deadZone = deadZone;
     this.x = null;
     this.y = null;
   }
@@ -61,6 +114,10 @@ export class AdaptiveGazeSmoother {
       return { x: rawX, y: rawY };
     }
     const speed = Math.hypot(rawX - this.x, rawY - this.y);
+    // Tiny micro-tremors stay locked to make dwell-clicking steady
+    if (speed < this.deadZone) {
+      return { x: this.x, y: this.y };
+    }
     const adaptive = Math.min(1, speed * this.speedScale);
     const baseMin = Math.max(0.04, this.minAlpha * (1.25 - smoothingStrength * 0.7));
     const alpha = baseMin + (this.maxAlpha - baseMin) * adaptive;
@@ -92,7 +149,7 @@ function solveLinearSystem(A, b) {
   return M.map((row) => row[n]);
 }
 
-function fitRidgeRegression(features, targets, lambda = 1e-3) {
+function fitRidgeRegression(features, targets, lambda = 1e-2) {
   const d = features[0].length;
   const XTX = Array.from({ length: d }, () => Array(d).fill(0));
   const XTy = Array(d).fill(0);
@@ -104,30 +161,42 @@ function fitRidgeRegression(features, targets, lambda = 1e-3) {
       for (let c = 0; c < d; c++) XTX[r][c] += x[r] * x[c];
     }
   }
-  // Regularize non-intercept weights for stability on 5-point calibration.
+  // Regularize non-intercept weights after feature standardization so narrow
+  // webcam gaze spans (±0.08) are NOT shrunk back toward the center.
   for (let r = 1; r < d; r++) XTX[r][r] += lambda;
   return solveLinearSystem(XTX, XTy);
 }
 
 /**
  * 5- or 9-point gaze calibrator mapping normalized gaze features [gx, gy]
- * to normalized viewport coordinates [sx, sy] using bilinear ridge regression.
+ * to normalized viewport coordinates [sx, sy] using Z-score standardized
+ * bilinear ridge regression (robust on narrow real-webcam iris spans).
  */
 export class GazeCalibrator {
   constructor() {
     this.samples = [];
     this.wx = null;
     this.wy = null;
+    this.meanGx = 0.5;
+    this.meanGy = 0.5;
+    this.stdGx = 1;
+    this.stdGy = 1;
     this.meanErrorNorm = null;
     this.qualityLabel = "Uncalibrated";
+    this.pointDiagnostics = [];
   }
 
   reset() {
     this.samples = [];
     this.wx = null;
     this.wy = null;
+    this.meanGx = 0.5;
+    this.meanGy = 0.5;
+    this.stdGx = 1;
+    this.stdGy = 1;
     this.meanErrorNorm = null;
     this.qualityLabel = "Uncalibrated";
+    this.pointDiagnostics = [];
   }
 
   isCalibrated() {
@@ -139,41 +208,67 @@ export class GazeCalibrator {
   }
 
   _basis(gx, gy) {
-    return [1, gx, gy, gx * gy];
+    const zx = (gx - this.meanGx) / this.stdGx;
+    const zy = (gy - this.meanGy) / this.stdGy;
+    return [1, zx, zy, zx * zy];
   }
 
   fit() {
     if (this.samples.length < 4) {
       throw new Error("Need at least 4 calibration samples to fit gaze mapping.");
     }
+    const n = this.samples.length;
+    this.meanGx = this.samples.reduce((s, p) => s + p.gx, 0) / n;
+    this.meanGy = this.samples.reduce((s, p) => s + p.gy, 0) / n;
+    const varX = this.samples.reduce((s, p) => s + (p.gx - this.meanGx) ** 2, 0) / n;
+    const varY = this.samples.reduce((s, p) => s + (p.gy - this.meanGy) ** 2, 0) / n;
+    this.stdGx = Math.max(Math.sqrt(varX), 0.008);
+    this.stdGy = Math.max(Math.sqrt(varY), 0.008);
+
     const X = this.samples.map((s) => this._basis(s.gx, s.gy));
     const tx = this.samples.map((s) => s.targetX);
     const ty = this.samples.map((s) => s.targetY);
-    this.wx = fitRidgeRegression(X, tx, 2e-3);
-    this.wy = fitRidgeRegression(X, ty, 2e-3);
+    // Use adaptive regularization: stronger interaction penalty for 5-pt stability
+    const lambda = n <= 5 ? 0.035 : 0.015;
+    this.wx = fitRidgeRegression(X, tx, lambda);
+    this.wy = fitRidgeRegression(X, ty, lambda);
 
     let errSum = 0;
-    for (const s of this.samples) {
+    this.pointDiagnostics = this.samples.map((s) => {
       const p = this.predict(s.gx, s.gy);
-      errSum += Math.hypot(p.x - s.targetX, p.y - s.targetY);
-    }
-    this.meanErrorNorm = errSum / this.samples.length;
-    if (this.meanErrorNorm <= 0.06) this.qualityLabel = "Excellent";
-    else if (this.meanErrorNorm <= 0.11) this.qualityLabel = "Good";
-    else if (this.meanErrorNorm <= 0.18) this.qualityLabel = "Fair";
+      const err = Math.hypot(p.x - s.targetX, p.y - s.targetY);
+      errSum += err;
+      return {
+        targetX: s.targetX,
+        targetY: s.targetY,
+        predX: Number(p.x.toFixed(4)),
+        predY: Number(p.y.toFixed(4)),
+        errorNorm: Number(err.toFixed(4)),
+      };
+    });
+
+    this.meanErrorNorm = errSum / n;
+    if (this.meanErrorNorm <= 0.07) this.qualityLabel = "Excellent";
+    else if (this.meanErrorNorm <= 0.13) this.qualityLabel = "Good";
+    else if (this.meanErrorNorm <= 0.21) this.qualityLabel = "Fair";
     else this.qualityLabel = "Needs Recalibration";
 
+    const spreadLow = Math.sqrt(varX) < 0.012 || Math.sqrt(varY) < 0.012;
     return {
-      sampleCount: this.samples.length,
+      sampleCount: n,
       meanErrorNorm: Number(this.meanErrorNorm.toFixed(4)),
       qualityLabel: this.qualityLabel,
+      spreadWarning: spreadLow,
+      gazeSpanX: Number((Math.sqrt(varX) * 2).toFixed(4)),
+      gazeSpanY: Number((Math.sqrt(varY) * 2).toFixed(4)),
+      pointDiagnostics: this.pointDiagnostics,
     };
   }
 
   predict(gx, gy, sensitivity = 1.0) {
     if (!this.isCalibrated()) {
-      const cx = 0.5 + (gx - 0.5) * 1.4 * sensitivity;
-      const cy = 0.5 + (gy - 0.5) * 1.4 * sensitivity;
+      const cx = 0.5 + (gx - 0.5) * 2.2 * sensitivity;
+      const cy = 0.5 + (gy - 0.5) * 2.2 * sensitivity;
       return { x: Math.max(0, Math.min(1, cx)), y: Math.max(0, Math.min(1, cy)) };
     }
     const f = this._basis(gx, gy);
