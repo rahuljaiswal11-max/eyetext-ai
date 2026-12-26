@@ -42,7 +42,7 @@ test("Transparency notice distinguishes synthetic benchmarks from real-world acc
 });
 
 test("All referenced local JS, CSS, and media assets exist", () => {
-  for (const rel of ["styles.css", "cv_math.js", "gaze_control.js", "charts.js", "app.js", "tracker.js", "eye_control_ui.js"]) {
+  for (const rel of ["styles.css", "cv_math.js", "gaze_control.js", "gaze_worker.js", "aac_module.js", "charts.js", "app.js", "tracker.js", "eye_control_ui.js"]) {
     assert.ok(fs.existsSync(path.join(publicDir, rel)), `Missing public asset: ${rel}`);
   }
 });
@@ -70,7 +70,24 @@ test("Eye Control visualizers, mode selector, and ECharts containers are wired",
     "ecAutoZoom",
     "ecBtnRecenter",
     "ecActionLog",
+    "ecGateBanner",
+    "ecBtnCal6",
+    "ecBtnCal9",
+    "ecBtnCal13",
+    "ecMapType",
+    "ecBtnExportCal",
+    "ecImportCal",
+    "ecEyeLock",
+    "ecIpdDist",
+    "ecGazeState",
+    "ecBankTabs",
+    "ecPhraseGrid",
+    "ecPredictRow",
+    "ecBtnUndo",
+    "ecBtnRedo",
+    "ecVoiceSel",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Missing element #${id}`);
   }
+  assert.ok(!html.includes("Quallty"), "Found typo 'Quallty'");
 });

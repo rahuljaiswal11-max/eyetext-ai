@@ -11,12 +11,12 @@ import {
   assessCameraQuality,
   estimateBinocularVergence,
   stackBurstFrames,
-} from "./cv_math.js?v=5";
+} from "./cv_math.js?v=6";
 import {
   ensureECharts,
   renderBioRadarChart,
   renderTelemetryChart,
-} from "./charts.js?v=5";
+} from "./charts.js?v=6";
 
 const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -625,6 +625,16 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
 
   const gxNorm = mirror ? (1 - gazeOff.hxRatio) : gazeOff.hxRatio;
   const bxNorm = mirror ? (1 - rawBlendX) : rawBlendX;
+  let fMinX = 1, fMaxX = 0;
+  for (let i = 0; i < Math.min(468, lm.length); i++) {
+    if (lm[i].x < fMinX) fMinX = lm[i].x;
+    if (lm[i].x > fMaxX) fMaxX = lm[i].x;
+  }
+  const faceWidthPct = (fMaxX - fMinX) * 100;
+  const perEyeLock = {
+    left: Boolean(lm[468] && lm[33] && lm[133]) && earL > 0.14,
+    right: Boolean(lm[473] && lm[362] && lm[263]) && earR > 0.14,
+  };
   window.EyeTextGazeStream?.onTick({
     facePresent: true,
     gazeX: Math.max(0, Math.min(1, gxNorm)),
@@ -633,10 +643,18 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
     blendGazeY: Math.max(0, Math.min(1, rawBlendY)),
     yawDeg: pose.yaw,
     pitchDeg: pose.pitch,
+    rollDeg: pose.roll,
     mirrored: mirror,
     avgBlink,
     earL,
     earR,
+    ipdPx: ipd,
+    distanceCm: verg.distanceCm,
+    faceWidthPct,
+    brightness: qual.brightness,
+    sharpness: qual.sharpness,
+    perEyeLock,
+    frameDropCount: window.__eyetextDrops || 0,
     confidence: Math.min(1, Math.max(0.3, symmetry / 100)),
     fps: fpsSmooth,
     latencyMs,
@@ -801,7 +819,9 @@ function loopVideo() {
     const res = landmarker.detectForVideo(liveVideo, t0);
     const dt = performance.now() - t0;
     if (lastFrameTs > 0) {
-      const inst = 1000 / Math.max(1, t0 - lastFrameTs);
+      const gapMs = t0 - lastFrameTs;
+      if (gapMs > 65) window.__eyetextDrops = (window.__eyetextDrops || 0) + 1;
+      const inst = 1000 / Math.max(1, gapMs);
       fpsSmooth = fpsSmooth ? 0.85 * fpsSmooth + 0.15 * inst : inst;
       document.getElementById("mFps").textContent = fpsSmooth.toFixed(1);
       document.getElementById("fltFps").textContent = `FPS: ${fpsSmooth.toFixed(1)}`;
