@@ -1022,10 +1022,16 @@ function initWorker(els) {
   }
 }
 
+let mouseTestTimer = null;
+
 function detachMouseTest() {
   if (mouseTestListener) {
     window.removeEventListener("mousemove", mouseTestListener);
     mouseTestListener = null;
+  }
+  if (mouseTestTimer) {
+    clearInterval(mouseTestTimer);
+    mouseTestTimer = null;
   }
 }
 
@@ -1040,6 +1046,12 @@ function attachMouseTest(els) {
     applyPointerAndInteract(els, nx, ny, 0, performance.now());
   };
   window.addEventListener("mousemove", mouseTestListener);
+  // Heartbeat so dwell ring fills smoothly & clicks even when cursor is held perfectly still
+  mouseTestTimer = setInterval(() => {
+    if (trackMode !== "mouse" || !enabled || paused) return;
+    lastGazeState = "FIXATION";
+    applyPointerAndInteract(els, lastPointerNorm.x, lastPointerNorm.y, 0, performance.now());
+  }, 50);
 }
 
 export function initEyeControlUI() {
