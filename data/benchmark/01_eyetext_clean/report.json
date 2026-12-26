@@ -1,9 +1,9 @@
 {
   "source": "01_eyetext_clean.png",
-  "timestamp": "2026-12-24T18:00:17",
+  "timestamp": "2026-12-26T16:06:10",
   "sharpness": 128.36,
   "brightness": 97.4,
-  "latency_ms": 1705.14,
+  "latency_ms": 1369.67,
   "eye_detection": {
     "bbox": [
       338,

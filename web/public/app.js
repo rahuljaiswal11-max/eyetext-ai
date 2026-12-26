@@ -4,7 +4,40 @@ import {
   enhanceAdaptiveContrast,
   inpaintSpecularHotspots,
   stackBurstFrames,
-} from "/cv_math.js";
+} from "./cv_math.js?v=7";
+import {
+  ensureECharts,
+  renderBenchBarChart,
+  renderBenchScatterChart,
+  renderLabHistogram,
+  renderLabSnrCurve,
+  resizeAllCharts,
+} from "./charts.js?v=7";
+
+let benchRegResults = [];
+let benchIndResults = [];
+let indSortKey = "filename";
+let indSortDir = 1;
+let lastLabGainDb = null;
+let lastLabRgba = null;
+let lastLabThresh = 155;
+
+function refreshAllVisibleCharts() {
+  window.EyeTextCharts?.refreshTrackerCharts?.();
+  if (document.getElementById("labSnrCurveEchart")) {
+    renderLabSnrCurve(document.getElementById("labSnrCurveEchart"), lastLabGainDb, 6);
+  }
+  if (document.getElementById("labHistEchart") && lastLabRgba) {
+    renderLabHistogram(document.getElementById("labHistEchart"), lastLabRgba, lastLabThresh);
+  }
+  if (benchIndResults.length) {
+    renderBenchBarChart(document.getElementById("benchBarEchart"), benchIndResults, "benchInd");
+    renderBenchScatterChart(document.getElementById("benchScatterEchart"), benchIndResults);
+  } else if (benchRegResults.length) {
+    renderBenchBarChart(document.getElementById("benchBarEchart"), benchRegResults, "benchInd");
+  }
+  setTimeout(resizeAllCharts, 60);
+}
 
 // Theme toggle (White Dashboard default)
 const themeBtn = document.getElementById("btnTheme");
@@ -12,6 +45,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   if (themeBtn) themeBtn.textContent = theme === "dark" ? "☀️ White" : "🌙 Dark";
   try { localStorage.setItem("eyetext_theme", theme); } catch {}
+  refreshAllVisibleCharts();
 }
 let savedTheme = "light";
 try { savedTheme = localStorage.getItem("eyetext_theme") || "light"; } catch {}
@@ -20,17 +54,25 @@ themeBtn?.addEventListener("click", () => {
   applyTheme((document.documentElement.getAttribute("data-theme") || "light") === "light" ? "dark" : "light");
 });
 
-// Tabs
+// Tabs (accessible ARIA tablist sync)
 function switchTab(name) {
-  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    const active = b.dataset.tab === name;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  document.querySelectorAll(".tab-pane").forEach((p) => {
+    p.classList.toggle("active", p.id === "tab-" + name);
+  });
+  setTimeout(refreshAllVisibleCharts, 40);
 }
 document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
-// Load verified benchmark results
+// Load verified regression benchmark results (labeled SYNTHETIC_SIMULATION)
 fetch("/media/benchmark_report.json")
   .then((r) => r.json())
   .then((data) => {
+    benchRegResults = data.results || [];
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set("kpi-refl", (data.reflection_detection_rate * 100).toFixed(1) + "%");
     set("kpi-acc", (data.avg_char_accuracy * 100).toFixed(1) + "%");
@@ -72,6 +114,75 @@ fetch("/media/benchmark_report.json")
   })
   .catch(() => {});
 
+// Load independent 12-case synthetic stress benchmark
+function renderIndTable() {
+  const body = document.getElementById("indBenchBody");
+  if (!body) return;
+  const q = (document.getElementById("indSearch")?.value || "").trim().toLowerCase();
+  const statusFilter = document.getElementById("indFilter")?.value || "all";
+
+  const filtered = benchIndResults
+    .filter((c) => {
+      if (q && !(`${c.filename} ${c.category} ${c.ground_truth} ${c.prediction}`).toLowerCase().includes(q)) return false;
+      if (statusFilter === "pass" && !c.exact_match) return false;
+      if (statusFilter === "reject" && c.accepted) return false;
+      if (statusFilter === "control" && c.category !== "negative_control") return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const av = a[indSortKey];
+      const bv = b[indSortKey];
+      if (typeof av === "number" && typeof bv === "number") return (av - bv) * indSortDir;
+      return String(av ?? "").localeCompare(String(bv ?? "")) * indSortDir;
+    });
+
+  body.innerHTML = "";
+  filtered.forEach((c) => {
+    const tr = document.createElement("tr");
+    const badge = c.exact_match
+      ? `<span class="badge ok">YES</span>`
+      : (!c.accepted ? `<span class="badge warn">SAFE REJECT</span>` : `<span class="badge red">MISS</span>`);
+    tr.innerHTML =
+      `<td>${c.filename}</td><td>${c.category}</td>` +
+      `<td>${c.ground_truth || "<em>&lt;EMPTY&gt;</em>"}</td>` +
+      `<td><strong>${c.prediction || "<em>&lt;REJECTED&gt;</em>"}</strong></td>` +
+      `<td>${Number(c.confidence).toFixed(1)}%</td>` +
+      `<td>${(c.cer * 100).toFixed(1)}%</td>` +
+      `<td>${badge}</td><td>${Number(c.latency_ms).toFixed(0)} ms</td>`;
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById("indSearch")?.addEventListener("input", renderIndTable);
+document.getElementById("indFilter")?.addEventListener("change", renderIndTable);
+document.querySelectorAll("th[data-sort]").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.sort;
+    if (indSortKey === key) indSortDir *= -1;
+    else { indSortKey = key; indSortDir = 1; }
+    document.querySelectorAll("th[data-sort]").forEach((h) => h.classList.remove("sort-asc", "sort-desc"));
+    th.classList.add(indSortDir === 1 ? "sort-asc" : "sort-desc");
+    renderIndTable();
+  });
+});
+
+fetch("/media/independent_report.json")
+  .then((r) => r.json())
+  .then((data) => {
+    benchIndResults = data.results || [];
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set("ind-exact", (data.exact_match_rate * 100).toFixed(1) + "%");
+    set("ind-cer", (data.avg_cer * 100).toFixed(1) + "%");
+    set("ind-conf", Number(data.mean_confidence || 0).toFixed(1) + "%");
+    set("ind-rej", (data.failure_or_rejection_rate * 100).toFixed(1) + "%");
+    set("ind-fp", (data.false_positive_rate * 100).toFixed(1) + "%");
+    set("ind-lat", Number(data.avg_latency_ms || 0).toFixed(0) + " ms");
+
+    renderIndTable();
+    ensureECharts().then(() => refreshAllVisibleCharts());
+  })
+  .catch(() => {});
+
 // Interactive Corneal Lab
 let uploadedImg = null;
 let blankMode = false;
@@ -105,10 +216,12 @@ function applyRadial(srcData, w, h, k1) {
 }
 
 function updateLabSnr(singleSnr, stackedSnr, gainDb) {
+  lastLabGainDb = gainDb;
   document.getElementById("labSnrVal").textContent = `${gainDb >= 0 ? "+" : ""}${gainDb.toFixed(2)} dB`;
   document.getElementById("labSnrSingle").textContent = `Frame #1 SNR: ${singleSnr.toFixed(2)} dB`;
   document.getElementById("labSnrStacked").textContent = `6× Stack SNR: ${stackedSnr.toFixed(2)} dB`;
   document.getElementById("labSnrFill").style.width = `${Math.max(0, Math.min(100, (gainDb / 10) * 100))}%`;
+  renderLabSnrCurve(document.getElementById("labSnrCurveEchart"), gainDb, 6);
 }
 
 function renderLab(overrideUnwarpRgba = null) {
@@ -238,6 +351,10 @@ function renderLab(overrideUnwarpRgba = null) {
     document.getElementById("labStatus").textContent = `Reflection isolated (${activeCount} px) • Span: ${span.toFixed(0)} • Glint Inpaint: ${useInpaint ? "ON" : "OFF"} • CLAHE: ${useClahe ? "ON" : "OFF"}`;
   }
   ctxBin.putImageData(binImg, 0, 0);
+  lastLabRgba = unwData;
+  lastLabThresh = thresh;
+  renderLabHistogram(document.getElementById("labHistEchart"), unwData, thresh);
+  renderLabSnrCurve(document.getElementById("labSnrCurveEchart"), lastLabGainDb, 6);
 }
 
 // Simulate 6-frame noisy burst stack in Corneal Lab and compute real SNR gain (+dB)
@@ -367,3 +484,85 @@ window.EyeTextBridge = {
 };
 
 renderLab();
+
+// ===== Explicit Reflection Reader Consent Gate (Synthetic by Default) =====
+const reflConsent = document.getElementById("reflConsent");
+const reflBanner = document.getElementById("reflConsentBanner");
+const reflModeBadge = document.getElementById("reflModeBadge");
+const uploadEyeInput = document.getElementById("uploadEye");
+
+function syncReflConsent() {
+  const ok = Boolean(reflConsent?.checked);
+  if (reflBanner) reflBanner.classList.toggle("ok", ok);
+  if (uploadEyeInput) uploadEyeInput.disabled = !ok;
+  if (reflModeBadge) {
+    reflModeBadge.textContent = ok && uploadedImg ? "CONSENTED RESEARCH INPUT" : "SYNTHETIC SIMULATION";
+    reflModeBadge.className = "mode-badge " + (ok && uploadedImg ? "live" : "sim");
+  }
+}
+reflConsent?.addEventListener("change", syncReflConsent);
+syncReflConsent();
+
+// Update mode badge when switching synthetic vs consented upload
+document.getElementById("btnSynthetic")?.addEventListener("click", syncReflConsent);
+document.getElementById("btnBlank")?.addEventListener("click", syncReflConsent);
+
+// ===== Interactive Dual-Mode Tutorial Controller =====
+const TUTORIAL_STEPS = {
+  eyecontrol: [
+    { title: "1. Review Privacy & Opt In", desc: "Check the Eye Control consent box. All tracking stays inside your browser — no video is recorded, stored, or sent to any server." },
+    { title: "2. Start Camera & Check Diagnostics", desc: "Click Start Camera and verify Lighting, Focus, and Face detection show GOOD or WARN in the diagnostics bar." },
+    { title: "3. Run 5-Point or 9-Point Calibration", desc: "Keep your head steady while gazing at each red target dot. Check the quality badge (Excellent / Good / Fair) and recalibrate if needed." },
+    { title: "4. Practice Dwell-to-Click & Optional Blink-Click", desc: "Enable Eye Control, rest your gaze over a large button or keyboard key to fill the circular dwell ring. Blink-click is optional and requires a deliberate 260–950 ms blink." },
+    { title: "5. Learn Emergency Controls & Limits", desc: "Press Escape anytime for instant pause. Auto-pause activates if tracking is lost for >1.2 seconds. Eye Control works inside this browser app only (desktop-wide control requires a separate opt-in companion)." },
+  ],
+  reflection: [
+    { title: "1. Start in Synthetic Mode First", desc: "Test the Corneal Lab using the built-in synthetic eye render (`SYNTHETIC SIMULATION`) to understand unwarping, glint masking, CLAHE, and blank-glint rejection without a camera." },
+    { title: "2. Confirm Explicit Research Consent", desc: "Before uploading real eye images or reading live eye crops, confirm the consent box. Only test your own eye or voluntarily consented material — never infer private screen content from others." },
+    { title: "3. Verify Camera Quality Diagnostics", desc: "Check Resolution (≥640×480), Focus/Blur, Lighting, and Distance/IPD. Unreliable frames are automatically rejected instead of guessing." },
+    { title: "4. Understand Real-World Optical Limits", desc: "Synthetic benchmarks show controlled simulation behavior, not real-world accuracy. Standard 720p webcams at 50 cm produce tiny irises where corneal letters are only 1–3 px tall." },
+    { title: "5. Compare Simulation vs Measured Results", desc: "Open the Benchmark tab to review both the 7-case regression set and the 12-case independent synthetic stress test — including failure/rejection rates and negative controls." },
+  ],
+};
+
+const tutDone = { eyecontrol: new Set(), reflection: new Set() };
+let activeTutMode = "eyecontrol";
+
+function renderTutorial() {
+  const list = document.getElementById("tutStepList");
+  const fill = document.getElementById("tutProgressFill");
+  const label = document.getElementById("tutProgressText");
+  if (!list) return;
+  const steps = TUTORIAL_STEPS[activeTutMode] || [];
+  const doneSet = tutDone[activeTutMode];
+
+  document.querySelectorAll(".tut-mode-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tut === activeTutMode);
+  });
+
+  list.innerHTML = "";
+  steps.forEach((st, idx) => {
+    const isDone = doneSet.has(idx);
+    const row = document.createElement("label");
+    row.className = "tut-step" + (isDone ? " done" : "");
+    row.innerHTML = `<input type="checkbox" ${isDone ? "checked" : ""} /><div><strong>${st.title}</strong><p>${st.desc}</p></div>`;
+    row.querySelector("input").addEventListener("change", (e) => {
+      if (e.target.checked) doneSet.add(idx);
+      else doneSet.delete(idx);
+      renderTutorial();
+    });
+    list.appendChild(row);
+  });
+
+  const pct = steps.length ? Math.round((doneSet.size / steps.length) * 100) : 0;
+  if (fill) fill.style.width = `${pct}%`;
+  if (label) label.textContent = `${doneSet.size} / ${steps.length} steps completed (${pct}%)`;
+}
+
+document.querySelectorAll(".tut-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeTutMode = btn.dataset.tut;
+    renderTutorial();
+  });
+});
+renderTutorial();

@@ -78,3 +78,24 @@ test("stackBurstFrames improves SNR (+dB) over single noisy frame", () => {
   const enh = enhanceAdaptiveContrast(stacked.stacked, w, h, 1.0);
   assert.equal(enh.length, base.length);
 });
+
+import { assessCameraQuality } from "../public/cv_math.js";
+
+test("assessCameraQuality rejects missing face, blur, low light, and distant eye", () => {
+  assert.equal(assessCameraQuality({ facePresent: false }).status, "reject");
+  assert.equal(
+    assessCameraQuality({ width: 1280, height: 720, sharpness: 25, brightness: 120, ipdPx: 140, facePresent: true }).status,
+    "reject",
+  );
+  assert.equal(
+    assessCameraQuality({ width: 1280, height: 720, sharpness: 250, brightness: 20, ipdPx: 140, facePresent: true }).status,
+    "reject",
+  );
+  assert.equal(
+    assessCameraQuality({ width: 1280, height: 720, sharpness: 250, brightness: 125, ipdPx: 30, facePresent: true }).status,
+    "reject",
+  );
+  const ok = assessCameraQuality({ width: 1280, height: 720, sharpness: 260, brightness: 125, ipdPx: 150, facePresent: true });
+  assert.equal(ok.status, "good");
+  assert.equal(ok.ocrSafe, true);
+});

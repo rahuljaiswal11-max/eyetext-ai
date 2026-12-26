@@ -56,7 +56,7 @@ function serveFile(req, res, filePath) {
       "Content-Type": contentType,
       "Content-Length": stat.size,
       "Accept-Ranges": ext === ".mp4" ? "bytes" : "none",
-      "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600",
+      "Cache-Control": [".html", ".js", ".css"].includes(ext) ? "no-cache, must-revalidate" : "public, max-age=3600",
     });
     if (req.method === "HEAD") {
       res.end();

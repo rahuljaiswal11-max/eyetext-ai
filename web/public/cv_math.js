@@ -296,3 +296,89 @@ export function stackBurstFrames(frames, width, height, opts = {}) {
   const enhanced = enhanceAdaptiveContrast(cleaned, width, height, sharpenAmount);
   return { stacked, enhanced, ...snr, frameCount: frames.length };
 }
+
+/**
+ * Assess live camera frame quality for reliable OCR / tracking.
+ * Returns structured pass/warn/reject checks with actionable feedback so
+ * unreliable frames are rejected instead of guessing.
+ */
+export function assessCameraQuality({
+  width = 0,
+  height = 0,
+  sharpness = 0,
+  brightness = 0,
+  ipdPx = 0,
+  facePresent = false,
+} = {}) {
+  const checks = [];
+  let status = "good";
+  const escalate = (level) => {
+    if (level === "reject") status = "reject";
+    else if (level === "warn" && status === "good") status = "warn";
+  };
+
+  if (!facePresent) {
+    return {
+      status: "reject",
+      ocrSafe: false,
+      summary: "No face locked — align your face inside the camera view.",
+      checks: [{ key: "face", level: "reject", value: "Missing", message: "No face detected." }],
+    };
+  }
+
+  // Resolution check
+  if (width < 480 || height < 320) {
+    escalate("reject");
+    checks.push({ key: "resolution", level: "reject", value: `${width}×${height}`, message: "Resolution too low for OCR (need ≥ 640×480)." });
+  } else if (width < 960) {
+    escalate("warn");
+    checks.push({ key: "resolution", level: "warn", value: `${width}×${height}`, message: "Moderate resolution; 1280×720+ recommended." });
+  } else {
+    checks.push({ key: "resolution", level: "good", value: `${width}×${height}`, message: "HD resolution OK." });
+  }
+
+  // Blur / focus check (Laplacian variance)
+  if (sharpness < 70) {
+    escalate("reject");
+    checks.push({ key: "focus", level: "reject", value: `${sharpness.toFixed(0)}`, message: "Frame too blurry — hold steady and wait for focus." });
+  } else if (sharpness < 140) {
+    escalate("warn");
+    checks.push({ key: "focus", level: "warn", value: `${sharpness.toFixed(0)}`, message: "Slightly soft focus — steady camera for clearer results." });
+  } else {
+    checks.push({ key: "focus", level: "good", value: `${sharpness.toFixed(0)}`, message: "Sharp focus." });
+  }
+
+  // Lighting check
+  if (brightness < 38) {
+    escalate("reject");
+    checks.push({ key: "lighting", level: "reject", value: `${brightness.toFixed(0)}`, message: "Too dark — increase ambient lighting." });
+  } else if (brightness > 225) {
+    escalate("reject");
+    checks.push({ key: "lighting", level: "reject", value: `${brightness.toFixed(0)}`, message: "Overexposed / harsh glare — reduce direct light." });
+  } else if (brightness < 65 || brightness > 200) {
+    escalate("warn");
+    checks.push({ key: "lighting", level: "warn", value: `${brightness.toFixed(0)}`, message: "Suboptimal lighting; avoid strong backlight." });
+  } else {
+    checks.push({ key: "lighting", level: "good", value: `${brightness.toFixed(0)}`, message: "Balanced lighting." });
+  }
+
+  // Distance / iris pixel width check (via IPD)
+  if (ipdPx < 55) {
+    escalate("reject");
+    checks.push({ key: "distance", level: "reject", value: `${ipdPx.toFixed(0)} px IPD`, message: "Too far away for corneal detail — move closer." });
+  } else if (ipdPx < 115) {
+    escalate("warn");
+    checks.push({ key: "distance", level: "warn", value: `${ipdPx.toFixed(0)} px IPD`, message: "Good for Eye Control; move closer for reflection OCR." });
+  } else {
+    checks.push({ key: "distance", level: "good", value: `${ipdPx.toFixed(0)} px IPD`, message: "Close range suitable for eye analysis." });
+  }
+
+  const primary = checks.find((c) => c.level === "reject") || checks.find((c) => c.level === "warn");
+  return {
+    status,
+    ocrSafe: status !== "reject",
+    summary: primary ? primary.message : "Camera quality good for local tracking and analysis.",
+    checks,
+  };
+}
+

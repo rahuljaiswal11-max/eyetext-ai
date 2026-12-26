@@ -1,9 +1,9 @@
 {
   "source": "05_code_blur_noise.png",
-  "timestamp": "2026-12-24T18:00:24",
+  "timestamp": "2026-12-26T16:06:17",
   "sharpness": 154.0,
   "brightness": 96.7,
-  "latency_ms": 1461.56,
+  "latency_ms": 1556.35,
   "eye_detection": {
     "bbox": [
       338,

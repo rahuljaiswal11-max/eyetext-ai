@@ -1,0 +1,79 @@
+{
+  "suite_name": "independent_synthetic_stress_v1",
+  "data_source": "SYNTHETIC_SIMULATION",
+  "disclaimer": "All frames in this suite are procedurally synthesized test renders, not real human eye photographs. Do not interpret these scores as real-world accuracy.",
+  "cases": [
+    {
+      "filename": "ind_01_exit_clean.png",
+      "ground_truth": "EXIT",
+      "category": "clean",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_02_safe_curved.png",
+      "ground_truth": "SAFE",
+      "category": "curved",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_03_help_mirrored.png",
+      "ground_truth": "HELP",
+      "category": "mirrored",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_04_test_small_res.png",
+      "ground_truth": "TEST",
+      "category": "low_res",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_05_note_heavy_blur.png",
+      "ground_truth": "NOTE",
+      "category": "heavy_blur",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_06_stop_tilted.png",
+      "ground_truth": "STOP",
+      "category": "tilted",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_07_open_ai_low_contrast.png",
+      "ground_truth": "OPEN AI",
+      "category": "low_contrast",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_08_scan_low_contrast_mirror.png",
+      "ground_truth": "SCAN",
+      "category": "low_contrast_mirror",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_09_blur_extreme.png",
+      "ground_truth": "DATA",
+      "category": "extreme_blur",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_10_neg_blank_glint.png",
+      "ground_truth": "",
+      "category": "negative_control",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_11_neg_noisy_glare.png",
+      "ground_truth": "",
+      "category": "negative_control",
+      "data_source": "SYNTHETIC_SIMULATION"
+    },
+    {
+      "filename": "ind_12_neg_dark_no_reflection.png",
+      "ground_truth": "",
+      "category": "negative_control",
+      "data_source": "SYNTHETIC_SIMULATION"
+    }
+  ]
+}

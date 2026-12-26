@@ -1,9 +1,9 @@
 {
   "source": "06_read_curved_mirror.png",
-  "timestamp": "2026-12-24T18:00:26",
+  "timestamp": "2026-12-26T16:06:18",
   "sharpness": 85.59,
   "brightness": 96.66,
-  "latency_ms": 1456.57,
+  "latency_ms": 1284.06,
   "eye_detection": {
     "bbox": [
       338,

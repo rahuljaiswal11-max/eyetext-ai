@@ -1,9 +1,9 @@
 {
   "source": "07_negative_glint_only.png",
-  "timestamp": "2026-12-24T18:00:27",
+  "timestamp": "2026-12-26T16:06:20",
   "sharpness": 108.29,
   "brightness": 97.06,
-  "latency_ms": 1333.92,
+  "latency_ms": 1340.69,
   "eye_detection": {
     "bbox": [
       338,

@@ -7,7 +7,7 @@
   "avg_char_accuracy": 1.0,
   "exact_match_rate": 1.0,
   "false_positive_rate": 0.0,
-  "avg_latency_ms": 1488.4,
+  "avg_latency_ms": 1326.7,
   "results": [
     {
       "filename": "01_eyetext_clean.png",
@@ -24,7 +24,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1705.1,
+      "latency_ms": 1369.7,
       "summary_image": "01_eyetext_clean/07_pipeline_summary.png"
     },
     {
@@ -42,7 +42,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1659.0,
+      "latency_ms": 1218.8,
       "summary_image": "02_hello_curved/07_pipeline_summary.png"
     },
     {
@@ -60,7 +60,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1344.7,
+      "latency_ms": 1254.3,
       "summary_image": "03_open_mirrored/07_pipeline_summary.png"
     },
     {
@@ -78,7 +78,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1458.2,
+      "latency_ms": 1263.3,
       "summary_image": "04_ai_lab_low_contrast/07_pipeline_summary.png"
     },
     {
@@ -96,7 +96,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1461.6,
+      "latency_ms": 1556.3,
       "summary_image": "05_code_blur_noise/07_pipeline_summary.png"
     },
     {
@@ -114,7 +114,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1456.6,
+      "latency_ms": 1284.1,
       "summary_image": "06_read_curved_mirror/07_pipeline_summary.png"
     },
     {
@@ -132,7 +132,7 @@
       "wer": 0.0,
       "char_accuracy": 1.0,
       "exact_match": true,
-      "latency_ms": 1333.9,
+      "latency_ms": 1340.7,
       "summary_image": "07_negative_glint_only/07_pipeline_summary.png"
     }
   ]
