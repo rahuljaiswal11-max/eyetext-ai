@@ -10,12 +10,14 @@ import {
   fuseGazeFeatures,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=7";
+} from "./gaze_control.js?v=8";
 
 const calibrator = new GazeCalibrator();
 const filter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.003 });
 const classifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 2.8 });
 
+const BASELINE_WARMUP = 8;
+let baselineSamples = [];
 let baseline = { x: 0.5, y: 0.5, set: false };
 let lastFrameMs = 0;
 
@@ -41,10 +43,20 @@ self.onmessage = (event) => {
 
         const fused = fuseGazeFeatures(sample, mode);
         if (!baseline.set && (sample.avgBlink || 0) < 0.38) {
-          baseline = { x: fused.x, y: fused.y, set: true };
+          baselineSamples.push({ x: fused.x, y: fused.y });
+          if (baselineSamples.length >= BASELINE_WARMUP) {
+            const sumX = baselineSamples.reduce((a, p) => a + p.x, 0);
+            const sumY = baselineSamples.reduce((a, p) => a + p.y, 0);
+            baseline = { x: sumX / baselineSamples.length, y: sumY / baselineSamples.length, set: true };
+          } else {
+            // Smooth rolling center while warming up so initial glance never locks cursor off-screen
+            const sumX = baselineSamples.reduce((a, p) => a + p.x, 0);
+            const sumY = baselineSamples.reduce((a, p) => a + p.y, 0);
+            baseline = { x: sumX / baselineSamples.length, y: sumY / baselineSamples.length, set: false };
+          }
         }
 
-        const gain = mode === "iris" ? 4.8 : 3.4;
+        const gain = mode === "iris" ? 3.6 : 2.4;
         const rawPred = calibrator.predict(fused.x, fused.y, sens, {
           baselineX: baseline.x,
           baselineY: baseline.y,
@@ -74,6 +86,7 @@ self.onmessage = (event) => {
       case "resetBaseline": {
         if (msg.sample?.facePresent) {
           const fused = fuseGazeFeatures(msg.sample, msg.mode || "hybrid");
+          baselineSamples = [{ x: fused.x, y: fused.y }];
           baseline = { x: fused.x, y: fused.y, set: true };
           let drift = null;
           if (calibrator.isCalibrated()) {
@@ -93,6 +106,7 @@ self.onmessage = (event) => {
 
       case "resetCalibration": {
         calibrator.reset();
+        baselineSamples = [];
         baseline.set = false;
         filter.reset();
         self.postMessage({ type: "calibrationReset" });

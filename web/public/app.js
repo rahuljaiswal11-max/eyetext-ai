@@ -4,7 +4,7 @@ import {
   enhanceAdaptiveContrast,
   inpaintSpecularHotspots,
   stackBurstFrames,
-} from "./cv_math.js?v=7";
+} from "./cv_math.js?v=8";
 import {
   ensureECharts,
   renderBenchBarChart,
@@ -12,7 +12,7 @@ import {
   renderLabHistogram,
   renderLabSnrCurve,
   resizeAllCharts,
-} from "./charts.js?v=7";
+} from "./charts.js?v=8";
 
 let benchRegResults = [];
 let benchIndResults = [];

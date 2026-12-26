@@ -18,7 +18,7 @@ import {
   getCalibrationTargets,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=7";
+} from "./gaze_control.js?v=8";
 import {
   MessageHistory,
   ScrollInertia,
@@ -29,8 +29,8 @@ import {
   predictNextWords,
   saveLocalCalibrationProfile,
   savePhraseBanks,
-} from "./aac_module.js?v=7";
-import { renderEcSparkline } from "./charts.js?v=7";
+} from "./aac_module.js?v=8";
+import { renderEcSparkline } from "./charts.js?v=8";
 
 const flags = loadFeatureFlags();
 const calibrator = new GazeCalibrator(); // Main-thread mirror for instant drawing & fallback
@@ -60,6 +60,8 @@ let calSamplesX = [];
 let calSamplesY = [];
 let latestSample = null;
 let lastPointerNorm = { x: 0.5, y: 0.5 };
+const BASELINE_WARMUP = 8;
+let baselineSamples = [];
 let baseline = { x: 0.5, y: 0.5, set: false };
 let lastGazeState = "FIXATION";
 let lastHeadWeightUsed = 0.5;
@@ -192,7 +194,10 @@ function logEcAction(label) {
 }
 
 function hidePointer(els) {
-  if (els.pointer) els.pointer.classList.remove("visible");
+  if (els.pointer) {
+    els.pointer.classList.remove("visible");
+    els.pointer.classList.remove("preview");
+  }
   document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
 }
 
@@ -640,6 +645,16 @@ function drawGazeVisualizer(els, curX, curY) {
   ctx.moveTo(cx - 15, cy); ctx.lineTo(cx + 15, cy);
   ctx.moveTo(cx, cy - 15); ctx.lineTo(cx, cy + 15);
   ctx.stroke();
+
+  if (consentGiven && !enabled && !paused && !calibrating) {
+    const label = "Preview pointer ON full page — click 'Enable Eye Control' to dwell-click";
+    ctx.font = "600 10.5px sans-serif";
+    const tw = Math.min(w - 16, ctx.measureText(label).width + 16);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.80)";
+    ctx.fillRect(8, 8, tw, 22);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText(label, 16, 23, w - 28);
+  }
 }
 
 // ===== Calibration Lifecycle (6 / 9 / 13-pt TPS / Poly / Bilinear) =====
@@ -754,6 +769,7 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
   if (els.ecGazeCoord) els.ecGazeCoord.textContent = `${Math.round(normX * 100)}%, ${Math.round(normY * 100)}%`;
 
   if (els.pointer) {
+    els.pointer.classList.remove("preview");
     els.pointer.classList.add("visible");
     els.pointer.style.left = `${clamped.x}px`;
     els.pointer.style.top = `${clamped.y}px`;
@@ -865,6 +881,17 @@ function handleProcessedFrame(els, normX, normY, gazeState, headWeight, autoTran
       gazeTrail.push({ x: normX, y: normY });
       if (gazeTrail.length > 28) gazeTrail.shift();
       drawGazeVisualizer(els, normX, normY);
+      const onEcTab = document.getElementById("tab-eyecontrol")?.classList.contains("active");
+      if (consentGiven && !calibrating && !paused && onEcTab && els.pointer) {
+        const clamped = clampPointer(normX * window.innerWidth, normY * window.innerHeight, window.innerWidth, window.innerHeight);
+        els.pointer.classList.add("visible", "preview");
+        els.pointer.style.left = `${clamped.x}px`;
+        els.pointer.style.top = `${clamped.y}px`;
+      } else {
+        hidePointer(els);
+      }
+    } else {
+      hidePointer(els);
     }
     return;
   }
@@ -964,12 +991,19 @@ function feedGazeTick(els, sample) {
   const dt = lastFrameMs > 0 ? Math.max(0.008, Math.min(0.15, (now - lastFrameMs) / 1000)) : 1 / 30;
   lastFrameMs = now;
   if (sample.facePresent && !baseline.set && (sample.avgBlink || 0) < 0.38) {
-    baseline = { x: fused.x, y: fused.y, set: true };
+    baselineSamples.push({ x: fused.x, y: fused.y });
+    const sumX = baselineSamples.reduce((a, p) => a + p.x, 0);
+    const sumY = baselineSamples.reduce((a, p) => a + p.y, 0);
+    baseline = {
+      x: sumX / baselineSamples.length,
+      y: sumY / baselineSamples.length,
+      set: baselineSamples.length >= BASELINE_WARMUP,
+    };
   }
   const rawPred = calibrator.predict(fused.x, fused.y, sens, {
     baselineX: baseline.x,
     baselineY: baseline.y,
-    uncalibratedGain: trackMode === "iris" ? 4.8 : 3.4,
+    uncalibratedGain: trackMode === "iris" ? 3.6 : 2.4,
   });
   const isBlink = (sample.avgBlink || 0) >= 0.38;
   const smoothed = isBlink ? lastPointerNorm : fallbackFilter.update(rawPred.x, rawPred.y, dt, smooth);
@@ -981,7 +1015,7 @@ function feedGazeTick(els, sample) {
 function initWorker(els) {
   if (!flags.useWorker || typeof Worker === "undefined") return;
   try {
-    worker = new Worker("./gaze_worker.js?v=7", { type: "module" });
+    worker = new Worker("./gaze_worker.js?v=8", { type: "module" });
     worker.onmessage = (event) => {
       const msg = event.data || {};
       if (msg.workerMs !== undefined) workerLatencyMs = msg.workerMs;
@@ -1171,6 +1205,7 @@ export function initEyeControlUI() {
       return;
     }
     const fused = fuseGazeFeatures(latestSample, trackMode);
+    baselineSamples = [{ x: fused.x, y: fused.y }];
     baseline = { x: fused.x, y: fused.y, set: true };
     if (calibrator.isCalibrated()) {
       const drift = calibrator.applyDriftCorrection(fused.x, fused.y, 0.5, 0.5, 0.65);
@@ -1262,6 +1297,8 @@ export function initEyeControlUI() {
       calibrator.reset();
       clearLocalCalibrationProfile();
       worker?.postMessage({ type: "resetCalibration" });
+      baselineSamples = [];
+      baseline = { x: 0.5, y: 0.5, set: false };
       accuracyGateOverride = false;
       gazeTrail = [];
       if (els.calQuality) els.calQuality.textContent = "Uncalibrated";

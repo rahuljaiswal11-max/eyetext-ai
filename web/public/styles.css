@@ -1226,4 +1226,31 @@ th.sort-desc::after { content: " ↓"; color: var(--cyan); }
 .ec-pointer.clicked .ring-fg { stroke: #10b981 !important; stroke-width: 6; }
 .ec-pointer.clicked .dot { background: #10b981 !important; }
 
+/* Full-page Preview Pointer (moves freely outside Gaze Coordinate Map before Enable Eye Control) */
+.ec-ptr-tag {
+  display: none;
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: rgba(15, 23, 42, 0.88);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.ec-pointer.preview .ring-bg {
+  fill: rgba(245, 158, 11, 0.10);
+  stroke: rgba(245, 158, 11, 0.78);
+  stroke-dasharray: 6 4;
+}
+.ec-pointer.preview .ring-fg { stroke-dashoffset: 138.23 !important; }
+.ec-pointer.preview .dot { background: #f59e0b; border-color: #fff; }
+.ec-pointer.preview .ec-ptr-tag { display: inline-block; }
+
 
