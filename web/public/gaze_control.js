@@ -66,25 +66,26 @@ export function fuseGazeFeatures(sample = {}, mode = "hybrid") {
     };
   }
 
-  // Head pose contribution (natural 12–16 deg sweep covers monitor width)
+  // Head pose contribution (natural 11–13 deg sweep covers full monitor width)
   const yawDeg = Number.isFinite(sample.yawDeg) ? sample.yawDeg : 0;
   const pitchDeg = Number.isFinite(sample.pitchDeg) ? sample.pitchDeg : 0;
   const mirror = Boolean(sample.mirrored);
   const yawSigned = mirror ? -yawDeg : yawDeg;
 
-  const headX = 0.5 + yawSigned / 34;
-  const headY = 0.5 - pitchDeg / 26;
+  const headX = 0.5 + yawSigned / 26;
+  const headY = 0.5 - pitchDeg / 20;
 
   // Blendshape eye-look contribution (already normalized by MediaPipe 3D model)
   const blendX = Number.isFinite(sample.blendGazeX) ? sample.blendGazeX : null;
   const blendY = Number.isFinite(sample.blendGazeY) ? sample.blendGazeY : null;
 
-  const eyeX = blendX !== null ? irisX * 0.45 + blendX * 0.55 : irisX;
-  const eyeY = blendY !== null ? irisY * 0.35 + blendY * 0.65 : irisY;
+  const eyeX = blendX !== null ? irisX * 0.42 + blendX * 0.58 : irisX;
+  const eyeY = blendY !== null ? irisY * 0.30 + blendY * 0.70 : irisY;
 
-  // Hybrid fusion: prioritizes eye signal while stabilizing with gentle head pose
-  const fusedX = eyeX * 0.58 + headX * 0.42;
-  const fusedY = eyeY * 0.52 + headY * 0.48;
+  // Hybrid fusion: balanced eye + head pose gives smooth edge-to-edge control
+  // even at normal laptop sitting distances (50–80 cm).
+  const fusedX = eyeX * 0.48 + headX * 0.52;
+  const fusedY = eyeY * 0.44 + headY * 0.56;
   return {
     x: Math.max(0, Math.min(1, fusedX)),
     y: Math.max(0, Math.min(1, fusedY)),
@@ -265,10 +266,13 @@ export class GazeCalibrator {
     };
   }
 
-  predict(gx, gy, sensitivity = 1.0) {
+  predict(gx, gy, sensitivity = 1.0, opts = {}) {
     if (!this.isCalibrated()) {
-      const cx = 0.5 + (gx - 0.5) * 2.2 * sensitivity;
-      const cy = 0.5 + (gy - 0.5) * 2.2 * sensitivity;
+      const bx = Number.isFinite(opts?.baselineX) ? opts.baselineX : 0.5;
+      const by = Number.isFinite(opts?.baselineY) ? opts.baselineY : 0.5;
+      const gain = Number.isFinite(opts?.uncalibratedGain) ? opts.uncalibratedGain : 3.4;
+      const cx = 0.5 + (gx - bx) * gain * sensitivity;
+      const cy = 0.5 + (gy - by) * gain * sensitivity;
       return { x: Math.max(0, Math.min(1, cx)), y: Math.max(0, Math.min(1, cy)) };
     }
     const f = this._basis(gx, gy);

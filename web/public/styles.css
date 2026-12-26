@@ -969,3 +969,86 @@ th.sort-desc::after { content: " ↓"; color: var(--cyan); }
   backdrop-filter: blur(10px);
 }
 
+/* Overflow-safe laptop layout (prevents right-edge badge/button clipping at 1280px/1366px) */
+.topbar,
+.header-right,
+.brand,
+.consent-banner,
+.consent-label,
+.card,
+.ec-viz-card,
+.ec-grid > *,
+.ec-viz-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.consent-label { flex: 1 1 320px; }
+.topbar { overflow: visible; }
+.nav { max-width: 100%; }
+.table-select { max-width: 100%; }
+.ec-grid { grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr); }
+.card-head { min-width: 0; }
+
+/* Clickable 3-Step Eye Control Onboarding Bar */
+.ec-steps-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+@media (max-width: 720px) {
+  .ec-steps-bar { grid-template-columns: 1fr; }
+}
+.ec-step-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+}
+.ec-step-pill span {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  font-family: var(--mono);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.ec-step-pill.active {
+  border-color: var(--red-bright);
+  background: var(--red-bg);
+  color: var(--red);
+  box-shadow: 0 0 0 3px rgba(255, 23, 68, 0.12);
+}
+.ec-step-pill.active span {
+  background: var(--red-bright);
+  border-color: var(--red-bright);
+  color: #fff;
+}
+.ec-step-pill.done {
+  border-color: var(--green-bd);
+  background: var(--green-bg);
+  color: var(--green);
+}
+.ec-step-pill.done span {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.ec-step-pill.done span::after { content: "✓"; }
+.ec-step-pill.done span { font-size: 0; }
+.ec-step-pill.done span::after { font-size: 12px; }
+
+

@@ -13,12 +13,12 @@ import {
   fuseGazeFeatures,
   getCalibrationTargets,
   trimmedMedian,
-} from "./gaze_control.js?v=3";
-import { renderEcSparkline } from "./charts.js?v=3";
+} from "./gaze_control.js?v=4";
+import { renderEcSparkline } from "./charts.js?v=4";
 
 const calibrator = new GazeCalibrator();
 const smoother = new AdaptiveGazeSmoother();
-const dwell = new DwellController({ dwellMs: 1100, cooldownMs: 850 });
+const dwell = new DwellController({ dwellMs: 1000, cooldownMs: 850 });
 const blinkGuard = new BlinkClickGuard({ minMs: 260, maxMs: 950, cooldownMs: 1100 });
 
 // Runtime state
@@ -34,6 +34,7 @@ let calSamplesX = [];
 let calSamplesY = [];
 let latestSample = null;
 let lastPointerNorm = { x: 0.5, y: 0.5 };
+let baseline = { x: 0.5, y: 0.5, set: false };
 let lastScrollTs = 0;
 let pendingConfirmAction = null;
 let hitCount = 0;
@@ -53,8 +54,10 @@ function getElements() {
   return {
     consentChk: $("ecConsent"),
     trackModeSel: $("ecTrackMode"),
+    autoZoomChk: $("ecAutoZoom"),
     btnToggle: $("ecBtnToggle"),
     btnPause: $("ecBtnPause"),
+    btnRecenter: $("ecBtnRecenter"),
     btnCal5: $("ecBtnCal5"),
     btnCal9: $("ecBtnCal9"),
     btnResetCal: $("ecBtnResetCal"),
@@ -68,6 +71,9 @@ function getElements() {
     valDwell: $("ecValDwell"),
     statusPill: $("ecStatusPill"),
     camStatusBadge: $("ecCamStatus"),
+    step1: $("ecStep1"),
+    step2: $("ecStep2"),
+    step3: $("ecStep3"),
     calQuality: $("ecCalQuality"),
     calError: $("ecCalError"),
     trackConf: $("ecTrackConf"),
@@ -117,6 +123,24 @@ function hidePointer(els) {
   document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
 }
 
+function syncOnboardingSteps(els) {
+  const camLive = Boolean(latestSample && latestSample.facePresent);
+  const calReady = calibrator.isCalibrated() || (enabled && consentGiven) || trackMode === "mouse";
+
+  if (els.step1) {
+    els.step1.classList.toggle("done", consentGiven || trackMode === "mouse");
+    els.step1.classList.toggle("active", !consentGiven && trackMode !== "mouse");
+  }
+  if (els.step2) {
+    els.step2.classList.toggle("done", camLive || trackMode === "mouse");
+    els.step2.classList.toggle("active", consentGiven && !camLive && trackMode !== "mouse");
+  }
+  if (els.step3) {
+    els.step3.classList.toggle("done", calReady);
+    els.step3.classList.toggle("active", consentGiven && camLive && !calReady && trackMode !== "mouse");
+  }
+}
+
 function updateButtons(els) {
   const ready = consentGiven || trackMode === "mouse";
   if (els.btnToggle) {
@@ -129,9 +153,11 @@ function updateButtons(els) {
     els.btnPause.disabled = !enabled;
     els.btnPause.textContent = paused ? "Resume (Space)" : "Pause (Esc)";
   }
+  if (els.btnRecenter) els.btnRecenter.disabled = !latestSample?.facePresent || trackMode === "mouse";
   if (els.btnCal5) els.btnCal5.disabled = !consentGiven || trackMode === "mouse";
   if (els.btnCal9) els.btnCal9.disabled = !consentGiven || trackMode === "mouse";
   if (els.btnResetCal) els.btnResetCal.disabled = !calibrator.isCalibrated();
+  syncOnboardingSteps(els);
 }
 
 function pauseAssistant(els, reason) {
@@ -200,7 +226,7 @@ function handleKey(els, key) {
   }
 }
 
-/** Render live mirrored camera mini-preview + eye ROI + iris crosshairs inside Eye Control tab */
+/** Render live mirrored camera preview (with Auto-Zoom Face Crop, iris crosshairs & gaze vector arrow) */
 function drawCamPreview(els, sample) {
   const cvs = els.camPreview;
   if (!cvs) return;
@@ -221,7 +247,7 @@ function drawCamPreview(els, sample) {
     ctx.font = "11px sans-serif";
     ctx.fillStyle = "#64748b";
     ctx.fillText(
-      trackMode === "mouse" ? "Move your mouse to test dwell-click, keyboard & heatmap" : "Click 'Start Camera' above to view live iris tracking",
+      trackMode === "mouse" ? "Move your mouse to test dwell-click, keyboard & heatmap" : "Step 1: Tick Consent → Step 2: Click Start Camera",
       w / 2,
       h / 2 + 14,
     );
@@ -229,8 +255,40 @@ function drawCamPreview(els, sample) {
     return;
   }
 
-  const sc = Math.min(w / sample.srcW, h / sample.srcH);
-  const dw = sample.srcW * sc, dh = sample.srcH * sc;
+  const lm = sample.landmarks;
+  const autoZoom = Boolean(els.autoZoomChk?.checked);
+  let sx = 0, sy = 0, sw = sample.srcW, sh = sample.srcH;
+  let faceWidthPct = 0;
+
+  if (lm && lm.length >= 478) {
+    let minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (let i = 0; i < 468; i++) {
+      const p = lm[i];
+      if (!p) continue;
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    faceWidthPct = (maxX - minX) * 100;
+    if (autoZoom) {
+      const cx = ((minX + maxX) / 2) * sample.srcW;
+      const cy = ((minY + maxY) / 2) * sample.srcH;
+      const faceSpan = Math.max((maxX - minX) * sample.srcW, (maxY - minY) * sample.srcH) * 1.95;
+      const targetAspect = w / h;
+      sh = Math.min(sample.srcH, Math.max(120, faceSpan));
+      sw = Math.min(sample.srcW, sh * targetAspect);
+      if (sw < faceSpan) {
+        sw = Math.min(sample.srcW, faceSpan);
+        sh = Math.min(sample.srcH, sw / targetAspect);
+      }
+      sx = Math.max(0, Math.min(sample.srcW - sw, cx - sw / 2));
+      sy = Math.max(0, Math.min(sample.srcH - sh, cy - sh / 2));
+    }
+  }
+
+  const sc = Math.min(w / sw, h / sh);
+  const dw = sw * sc, dh = sh * sc;
   const ox = (w - dw) / 2, oy = (h - dh) / 2;
 
   ctx.save();
@@ -238,53 +296,71 @@ function drawCamPreview(els, sample) {
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(sample.sourceEl, ox, oy, dw, dh);
+  ctx.drawImage(sample.sourceEl, sx, sy, sw, sh, ox, oy, dw, dh);
 
-  const lm = sample.landmarks;
   if (lm && lm.length >= 478) {
+    const toPx = (p) => ({
+      x: ox + ((p.x * sample.srcW - sx) / sw) * dw,
+      y: oy + ((p.y * sample.srcH - sy) / sh) * dh,
+    });
     const strokeCol = sample.theme?.reticle || "#FF1744";
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = 1.6;
-    // Draw left & right eye iris reticles
+    ctx.lineWidth = 1.8;
+
+    // Dual iris reticles
     [468, 473].forEach((idx) => {
-      const p = lm[idx];
-      if (!p) return;
-      const ix = ox + p.x * dw;
-      const iy = oy + p.y * dh;
+      if (!lm[idx]) return;
+      const pt = toPx(lm[idx]);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
-      ctx.arc(ix, iy, 6, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(ix - 11, iy); ctx.lineTo(ix + 11, iy);
-      ctx.moveTo(ix, iy - 11); ctx.lineTo(ix, iy + 11);
+      ctx.moveTo(pt.x - 13, pt.y); ctx.lineTo(pt.x + 13, pt.y);
+      ctx.moveTo(pt.x, pt.y - 13); ctx.lineTo(pt.x, pt.y + 13);
       ctx.stroke();
     });
-    // Subtle face target frame
-    const box = [33, 263, 10, 152].map((i) => lm[i]);
-    if (box.every(Boolean)) {
-      const minX = Math.min(...box.map((b) => b.x)) * dw + ox - 16;
-      const maxX = Math.max(...box.map((b) => b.x)) * dw + ox + 16;
-      const minY = Math.min(...box.map((b) => b.y)) * dh + oy - 16;
-      const maxY = Math.max(...box.map((b) => b.y)) * dh + oy + 16;
-      ctx.strokeStyle = "rgba(255,42,42,0.7)";
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+
+    // Live Gaze Vector Arrow (between eyes pointing toward estimated gaze direction)
+    if (lm[468] && lm[473]) {
+      const l = toPx(lm[468]), r = toPx(lm[473]);
+      const mx = (l.x + r.x) / 2, my = (l.y + r.y) / 2;
+      const dirX = (lastPointerNorm.x - 0.5) * 2 * (sample.mirrored ? -1 : 1);
+      const dirY = (lastPointerNorm.y - 0.5) * 2;
+      const ex = mx + dirX * 48, ey = my + dirY * 36;
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(ex, ey, 4.5, 0, Math.PI * 2); ctx.fill();
     }
   }
   ctx.restore();
 
-  // HUD pill overlay
-  ctx.fillStyle = "rgba(7,11,17,0.72)";
-  ctx.fillRect(8, 8, 178, 22);
+  // Top HUD bar (Mode, FPS, Head Yaw/Pitch)
+  ctx.fillStyle = "rgba(7,11,17,0.78)";
+  ctx.fillRect(8, 8, Math.min(w - 16, 305), 22);
   ctx.fillStyle = sample.facePresent ? "#34d399" : "#f59e0b";
   ctx.font = "700 10.5px ui-monospace, monospace";
   ctx.fillText(
     sample.facePresent
-      ? `LOCKED · ${trackMode.toUpperCase()} · ${sample.fps.toFixed(0)} FPS`
+      ? `LOCKED · ${trackMode.toUpperCase()} · ${sample.fps.toFixed(0)} FPS · YAW ${(sample.yawDeg || 0).toFixed(0)}° PITCH ${(sample.pitchDeg || 0).toFixed(0)}°`
       : "SEARCHING FOR FACE...",
     14,
     22,
   );
+
+  // Distance coaching badge when user sits far away (like ~12% face width)
+  if (sample.facePresent && faceWidthPct > 0 && faceWidthPct < 19) {
+    ctx.fillStyle = "rgba(180,83,9,0.90)";
+    ctx.fillRect(8, h - 28, Math.min(w - 16, 355), 21);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 10.5px sans-serif";
+    ctx.fillText(
+      trackMode === "iris"
+        ? "Far from cam — switch to Hybrid (Iris+Head) or sit closer!"
+        : "Face is far — Auto-Zoom ON (Hybrid mode tracks head+eyes smoothly)",
+      14,
+      h - 14,
+    );
+  }
 }
 
 /** Render live 2D Gaze Coordinate Map + Calibration Error Vectors + Heatmap Trail */
@@ -558,17 +634,27 @@ function feedGazeTick(els, sample) {
   let normX = lastPointerNorm.x;
   let normY = lastPointerNorm.y;
   if (sample.facePresent && (sample.avgBlink || 0) < 0.38) {
-    const rawPred = calibrator.predict(fused.x, fused.y, sens);
+    if (!baseline.set) {
+      baseline = { x: fused.x, y: fused.y, set: true };
+    }
+    const rawPred = calibrator.predict(fused.x, fused.y, sens, {
+      baselineX: baseline.x,
+      baselineY: baseline.y,
+      uncalibratedGain: trackMode === "iris" ? 4.8 : 3.4,
+    });
     const smoothed = smoother.update(rawPred.x, rawPred.y, smooth);
     normX = smoothed.x;
     normY = smoothed.y;
     lastPointerNorm = { x: normX, y: normY };
   }
+  syncOnboardingSteps(els);
+  if (els.btnRecenter) els.btnRecenter.disabled = !sample.facePresent || trackMode === "mouse";
+  if (els.ecGazeCoord) els.ecGazeCoord.textContent = `${Math.round(normX * 100)}%, ${Math.round(normY * 100)}%`;
 
   if (!enabled || !consentGiven) {
     if (sample.facePresent) {
       gazeTrail.push({ x: normX, y: normY });
-      if (gazeTrail.length > 20) gazeTrail.shift();
+      if (gazeTrail.length > 26) gazeTrail.shift();
       drawGazeVisualizer(els, normX, normY);
     }
     return;
@@ -625,10 +711,43 @@ export function initEyeControlUI() {
     });
   });
 
+  els.autoZoomChk?.addEventListener("change", () => drawCamPreview(els, latestSample));
+
+  els.btnRecenter?.addEventListener("click", () => {
+    if (!latestSample?.facePresent) {
+      showNotice(els, "Start the camera and look at the center of your screen first.");
+      return;
+    }
+    const fused = fuseGazeFeatures(latestSample, trackMode);
+    baseline = { x: fused.x, y: fused.y, set: true };
+    smoother.reset();
+    gazeTrail = [];
+    lastPointerNorm = { x: 0.5, y: 0.5 };
+    drawGazeVisualizer(els, 0.5, 0.5);
+    showNotice(els, "Quick-centered! Move your head or eyes to see full-range tracking on the Gaze Map.");
+  });
+
+  // Make the 3 onboarding step pills directly clickable
+  els.step1?.addEventListener("click", () => {
+    if (els.consentChk && !els.consentChk.checked) {
+      els.consentChk.checked = true;
+      els.consentChk.dispatchEvent(new Event("change"));
+    }
+  });
+  els.step2?.addEventListener("click", () => {
+    if (!latestSample?.facePresent) els.btnStartCamFromEc?.click();
+  });
+  els.step3?.addEventListener("click", () => {
+    if (consentGiven && latestSample?.facePresent && trackMode !== "mouse") startCalibration(els, 5);
+  });
+
+  // Reset baseline on tracking mode change & keep dropdown synced
   els.trackModeSel?.addEventListener("change", () => {
     trackMode = els.trackModeSel.value || "hybrid";
+    baseline.set = false;
     smoother.reset();
     dwell.reset();
+    gazeTrail = [];
     if (trackMode === "mouse") {
       enabled = true;
       paused = false;

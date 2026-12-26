@@ -74,6 +74,15 @@ test("trimmedMedian rejects blink/saccade outliers", () => {
   assert.ok(Math.abs(m - 0.50) < 0.01, `Expected outlier-resistant median near 0.50, got ${m}`);
 });
 
+test("GazeCalibrator.predict centers around baseline when uncalibrated", () => {
+  const cal = new GazeCalibrator();
+  const centered = cal.predict(0.46, 0.54, 1.0, { baselineX: 0.46, baselineY: 0.54, uncalibratedGain: 4.0 });
+  assert.equal(centered.x, 0.5);
+  assert.equal(centered.y, 0.5);
+  const shiftedRight = cal.predict(0.56, 0.54, 1.0, { baselineX: 0.46, baselineY: 0.54, uncalibratedGain: 4.0 });
+  assert.ok(shiftedRight.x > 0.85, `Expected strong rightward sweep, got ${shiftedRight.x}`);
+});
+
 test("AdaptiveGazeSmoother dampens jitter while tracking large jumps", () => {
   const s = new AdaptiveGazeSmoother();
   const p0 = s.update(0.5, 0.5, 0.6);

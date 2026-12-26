@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Face &amp; Corneal Vision Studio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230f172a' stroke='%23ff1744' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ff1744'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/styles.css?v=3" />
+  <link rel="stylesheet" href="/styles.css?v=4" />
 </head>
 <body>
   <div class="shell">
@@ -510,16 +510,26 @@
         </div>
       </div>
 
+      <!-- Guided 3-Step Setup Bar (clickable!) -->
+      <div class="ec-steps-bar" aria-label="Eye Control Setup Steps">
+        <button type="button" class="ec-step-pill active" id="ecStep1"><span>1</span> Tick Consent Above</button>
+        <button type="button" class="ec-step-pill" id="ecStep2"><span>2</span> Start Camera</button>
+        <button type="button" class="ec-step-pill" id="ecStep3"><span>3</span> 5-Point Calibrate &amp; Go</button>
+      </div>
+
       <!-- Live Visualizers Row: Camera Mini-Preview + Gaze Trajectory/Error Map -->
       <div class="ec-viz-grid">
         <div class="card ec-viz-card">
           <div class="card-head">
             <h2>Live Camera &amp; Iris Lock Preview</h2>
-            <select id="ecTrackMode" class="table-select" aria-label="Eye tracking mode">
-              <option value="hybrid">Hybrid (Iris + Head — Recommended)</option>
-              <option value="iris">Iris Only (Head Steady)</option>
-              <option value="mouse">Mouse Test (No Camera)</option>
-            </select>
+            <div class="btn-row">
+              <label class="chip" title="Zooms cleanly onto your face & eyes"><input type="checkbox" id="ecAutoZoom" checked /> Auto-Zoom</label>
+              <select id="ecTrackMode" class="table-select" aria-label="Eye tracking mode">
+                <option value="hybrid" selected>Hybrid (Iris + Head — Recommended)</option>
+                <option value="iris">Iris Only (Head Steady)</option>
+                <option value="mouse">Mouse Test (No Camera)</option>
+              </select>
+            </div>
           </div>
           <canvas id="ecCamPreview" width="480" height="250" class="ec-preview-canvas"></canvas>
         </div>
@@ -563,7 +573,7 @@
             <textarea id="ecTextOut" class="ec-text-area" placeholder="Look at keys on the on-screen keyboard to type hands-free..."></textarea>
 
             <div id="ecKeyboard" class="ec-keyboard" aria-label="Accessible on-screen keyboard"></div>
-            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite">Check the consent box above to begin — or switch Mode to "Mouse Test (No Camera)" to test dwell-click right now.</div>
+            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite">Step 1: Tick the Consent box above (or pick Mouse Test Mode) to unlock calibration and dwell-click.</div>
           </div>
         </div>
 
@@ -573,6 +583,7 @@
             <div class="btn-row" style="margin-bottom:10px;">
               <button class="btn small primary" id="ecBtnCal5" disabled>5-Point Calibrate</button>
               <button class="btn small accent" id="ecBtnCal9" disabled>9-Point Calibrate</button>
+              <button class="btn small" id="ecBtnRecenter" disabled>Quick Center</button>
               <button class="btn small" id="ecBtnResetCal" disabled>Reset</button>
             </div>
             <div class="bio-grid">
@@ -677,8 +688,8 @@
     </div>
   </div>
 
-  <script type="module" src="/app.js?v=3"></script>
-  <script type="module" src="/tracker.js?v=3"></script>
-  <script type="module" src="/eye_control_ui.js?v=3"></script>
+  <script type="module" src="/app.js?v=4"></script>
+  <script type="module" src="/tracker.js?v=4"></script>
+  <script type="module" src="/eye_control_ui.js?v=4"></script>
 </body>
 </html>
