@@ -127,11 +127,23 @@ test("fuseGazeFeatures auto-transitions to head-stabilized hybrid when face is f
 });
 
 test("DwellController enforces 1.6x anti-Midas-touch multiplier on destructive targets", () => {
-  const d = new DwellController({ dwellMs: 1000, cooldownMs: 800, destructiveMultiplier: 1.6 });
+  const d = new DwellController({ dwellMs: 1000, cooldownMs: 800, destructiveMultiplier: 1.6, graceMs: 240 });
   d.update("clear-text", 0);
   assert.equal(d.update("clear-text", 1100).triggered, false);
   assert.equal(d.update("clear-text", 1650).triggered, true);
   assert.equal(d.update("clear-text", 1900).triggered, false); // cooldown
+});
+
+test("DwellController grace window preserves progress across brief border jitter", () => {
+  const d = new DwellController({ dwellMs: 1000, cooldownMs: 500, graceMs: 240 });
+  d.update("btn-water", 0);
+  const mid = d.update("btn-water", 600);
+  assert.ok(mid.progress >= 0.59);
+  // Brief 120ms slip off the edge should NOT reset progress
+  const slip = d.update(null, 720);
+  assert.ok(slip.progress >= 0.59);
+  // Returning within grace period finishes dwell cleanly
+  assert.equal(d.update("btn-water", 1050).triggered, true);
 });
 
 test("AAC prediction, undo/redo history, and scroll inertia work reliably", () => {

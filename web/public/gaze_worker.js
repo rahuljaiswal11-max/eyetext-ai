@@ -10,11 +10,11 @@ import {
   fuseGazeFeatures,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=6";
+} from "./gaze_control.js?v=7";
 
 const calibrator = new GazeCalibrator();
 const filter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.003 });
-const classifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 1.45 });
+const classifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 2.8 });
 
 let baseline = { x: 0.5, y: 0.5, set: false };
 let lastFrameMs = 0;
@@ -51,11 +51,11 @@ self.onmessage = (event) => {
           uncalibratedGain: gain,
         });
 
-        const stateInfo = classifier.classify(rawPred.x, rawPred.y, sample.avgBlink || 0, nowMs);
-        let smoothed = rawPred;
-        if (stateInfo.state !== "BLINK") {
-          smoothed = filter.update(rawPred.x, rawPred.y, dt, smooth);
-        }
+        // Smooth BEFORE velocity classification so normal 24fps webcam noise
+        // does not falsely classify steady fixation as SACCADE and block dwell clicks.
+        const isBlink = (sample.avgBlink || 0) >= 0.38;
+        const smoothed = isBlink ? (filter._last || rawPred) : filter.update(rawPred.x, rawPred.y, dt, smooth);
+        const stateInfo = classifier.classify(smoothed.x, smoothed.y, sample.avgBlink || 0, nowMs);
 
         self.postMessage({
           type: "processed",

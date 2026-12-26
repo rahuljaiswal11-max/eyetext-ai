@@ -18,7 +18,7 @@ import {
   getCalibrationTargets,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=6";
+} from "./gaze_control.js?v=7";
 import {
   MessageHistory,
   ScrollInertia,
@@ -29,14 +29,14 @@ import {
   predictNextWords,
   saveLocalCalibrationProfile,
   savePhraseBanks,
-} from "./aac_module.js?v=6";
-import { renderEcSparkline } from "./charts.js?v=6";
+} from "./aac_module.js?v=7";
+import { renderEcSparkline } from "./charts.js?v=7";
 
 const flags = loadFeatureFlags();
 const calibrator = new GazeCalibrator(); // Main-thread mirror for instant drawing & fallback
 const fallbackFilter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.003 });
-const fallbackClassifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 1.45 });
-const dwell = new DwellController({ dwellMs: 1000, cooldownMs: 850, destructiveMultiplier: 1.6 });
+const fallbackClassifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 2.8 });
+const dwell = new DwellController({ dwellMs: 1000, cooldownMs: 850, destructiveMultiplier: 1.6, graceMs: 240 });
 const blinkGuard = new BlinkClickGuard({ minMs: 260, maxMs: 950, cooldownMs: 1100 });
 const scrollInertia = new ScrollInertia({ maxVel: 18, accel: 2.5, damping: 0.84 });
 const msgHistory = new MessageHistory("", 50);
@@ -382,7 +382,7 @@ function renderPhraseBanks(els) {
     btn.textContent = item.label || item.text;
     btn.addEventListener("click", () => {
       const cur = (els.textOut?.value || "").trim();
-      setMessageText(els, cur ? `${cur} ${item.text}` : item.text);
+      setMessageText(els, cur ? `${cur} ${item.text} ` : `${item.text} `);
       speakLocally(els, item.text);
       showNotice(els, `Spoke phrase locally: "${item.text}"`);
       logEcAction(`AAC [${activeBank}] → "${item.text}"`);
@@ -768,17 +768,22 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
     scrollInertia.reset();
   }
 
-  // Pause dwell accumulation during fast saccades or blinks (anti-Midas-touch)
+  // Hit-test ALL safe interactive controls across the dashboard (skipping disabled)
   const el = document.elementFromPoint(clamped.x, clamped.y);
-  const target = el?.closest?.("[data-ec-target], button.ec-action, .ec-key, .ec-target-pad, .ec-phrase-btn, .ec-predict-chip");
-  const targetId = target ? (target.dataset.ecTarget || target.id || target.textContent) : null;
+  const rawTarget = el?.closest?.(
+    "[data-ec-target], button.ec-action, .ec-key, .ec-target-pad, .ec-phrase-btn, .ec-predict-chip, " +
+    "button.nav-btn, button.ec-bank-tab, button#btnTheme, button#ecBtnUndo, button#ecBtnRedo, button#ecBtnRecenter, button#ecBtnPause"
+  );
+  const target = rawTarget && !rawTarget.disabled ? rawTarget : null;
+  const targetId = target ? (target.dataset.ecTarget || target.id || target.textContent?.trim()) : null;
 
   document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
   if (target) target.classList.add("ec-hover");
 
   dwell.dwellMs = parseInt(els.rngDwell?.value || "1000", 10);
   const isDestructive = Boolean(target?.classList?.contains("destructive")) || targetId === "clear-text";
-  const allowDwell = trackMode === "mouse" || lastGazeState === "FIXATION";
+  // Pause dwell only during intentional blink (smoothed saccades already break dwell naturally via target change)
+  const allowDwell = trackMode === "mouse" || lastGazeState !== "BLINK";
   const dState = allowDwell ? dwell.update(targetId, now, { destructive: isDestructive }) : { progress: 0, triggered: false };
 
   if (els.pointerRing) {
@@ -786,8 +791,27 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
     els.pointerRing.style.strokeDashoffset = `${POINTER_CIRC * (1 - dState.progress)}`;
   }
   if (dState.triggered && target) {
+    if (els.pointer) {
+      els.pointer.classList.add("clicked");
+      setTimeout(() => els.pointer?.classList.remove("clicked"), 280);
+    }
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) {
+        const ac = window.__ecAudioCtx || (window.__ecAudioCtx = new Ctx());
+        if (ac.state === "suspended") ac.resume().catch(() => {});
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.frequency.value = 660;
+        gain.gain.value = 0.04;
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(); osc.stop(ac.currentTime + 0.055);
+      }
+    } catch {}
     target.click();
-    showNotice(els, `Dwell-clicked: ${target.textContent?.trim() || "target"}`);
+    const label = target.textContent?.trim() || "button";
+    showNotice(els, `✓ Dwell-clicked: ${label}`);
+    logEcAction(`Dwell-click → ${label}`);
   }
 
   if (els.chkBlink?.checked && trackMode !== "mouse") {
@@ -947,8 +971,9 @@ function feedGazeTick(els, sample) {
     baselineY: baseline.y,
     uncalibratedGain: trackMode === "iris" ? 4.8 : 3.4,
   });
-  const cls = fallbackClassifier.classify(rawPred.x, rawPred.y, sample.avgBlink || 0, now);
-  const smoothed = cls.state === "BLINK" ? lastPointerNorm : fallbackFilter.update(rawPred.x, rawPred.y, dt, smooth);
+  const isBlink = (sample.avgBlink || 0) >= 0.38;
+  const smoothed = isBlink ? lastPointerNorm : fallbackFilter.update(rawPred.x, rawPred.y, dt, smooth);
+  const cls = fallbackClassifier.classify(smoothed.x, smoothed.y, sample.avgBlink || 0, now);
   workerLatencyMs = Number((performance.now() - t0).toFixed(2));
   handleProcessedFrame(els, smoothed.x, smoothed.y, cls.state, fused.headWeightUsed, fused.autoTransitioned, sample, now);
 }
@@ -956,7 +981,7 @@ function feedGazeTick(els, sample) {
 function initWorker(els) {
   if (!flags.useWorker || typeof Worker === "undefined") return;
   try {
-    worker = new Worker("./gaze_worker.js?v=6", { type: "module" });
+    worker = new Worker("./gaze_worker.js?v=7", { type: "module" });
     worker.onmessage = (event) => {
       const msg = event.data || {};
       if (msg.workerMs !== undefined) workerLatencyMs = msg.workerMs;

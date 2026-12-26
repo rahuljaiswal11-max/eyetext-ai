@@ -606,42 +606,57 @@ export class GazeCalibrator {
  * - Applies cooldown lockouts after firing to prevent double triggers.
  */
 export class DwellController {
-  constructor({ dwellMs = 1000, cooldownMs = 850, destructiveMultiplier = 1.6 } = {}) {
+  constructor({ dwellMs = 1000, cooldownMs = 850, destructiveMultiplier = 1.6, graceMs = 240 } = {}) {
     this.dwellMs = dwellMs;
     this.cooldownMs = cooldownMs;
     this.destructiveMultiplier = destructiveMultiplier;
+    this.graceMs = graceMs;
     this.activeTargetId = null;
     this.enteredAt = 0;
+    this.missedAt = null;
     this.cooldownUntil = 0;
   }
 
   reset() {
     this.activeTargetId = null;
     this.enteredAt = 0;
+    this.missedAt = null;
   }
 
   update(targetId, nowMs, opts = {}) {
-    if (!targetId) {
-      this.activeTargetId = null;
-      this.enteredAt = 0;
-      return { progress: 0, triggered: false, targetId: null, requiredMs: this.dwellMs };
-    }
     if (nowMs < this.cooldownUntil) {
       return { progress: 0, triggered: false, targetId, requiredMs: this.dwellMs };
+    }
+    if (!targetId) {
+      if (this.activeTargetId) {
+        if (this.missedAt === null) this.missedAt = nowMs;
+        if (nowMs - this.missedAt <= this.graceMs) {
+          // Hold current progress gently through brief 1-2 frame jitter off button edge
+          const held = Math.max(0, Math.min(1, (this.missedAt - this.enteredAt) / Math.max(250, this.dwellMs)));
+          return { progress: held, triggered: false, targetId: this.activeTargetId, requiredMs: this.dwellMs };
+        }
+      }
+      this.activeTargetId = null;
+      this.enteredAt = 0;
+      this.missedAt = null;
+      return { progress: 0, triggered: false, targetId: null, requiredMs: this.dwellMs };
     }
     const isDestructive = Boolean(opts?.destructive) || ["clear-text", "key-CLEAR", "reset-cal"].includes(targetId);
     const requiredMs = Math.max(250, this.dwellMs * (isDestructive ? this.destructiveMultiplier : 1));
     if (targetId !== this.activeTargetId) {
       this.activeTargetId = targetId;
       this.enteredAt = nowMs;
+      this.missedAt = null;
       return { progress: 0, triggered: false, targetId, requiredMs };
     }
+    this.missedAt = null;
     const elapsed = nowMs - this.enteredAt;
     const progress = Math.max(0, Math.min(1, elapsed / requiredMs));
     if (elapsed >= requiredMs) {
       this.cooldownUntil = nowMs + this.cooldownMs;
       this.activeTargetId = null;
       this.enteredAt = 0;
+      this.missedAt = null;
       return { progress: 1, triggered: true, targetId, requiredMs };
     }
     return { progress, triggered: false, targetId, requiredMs };

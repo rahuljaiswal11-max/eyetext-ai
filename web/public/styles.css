@@ -1220,4 +1220,10 @@ th.sort-desc::after { content: " ↓"; color: var(--cyan); }
   border: 1px solid var(--border);
 }
 
+/* Unmistakable visual flash when real-time dwell-click fires */
+.ec-pointer { transition: transform 0.14s ease; }
+.ec-pointer.clicked { transform: scale(1.32); }
+.ec-pointer.clicked .ring-fg { stroke: #10b981 !important; stroke-width: 6; }
+.ec-pointer.clicked .dot { background: #10b981 !important; }
+
 
