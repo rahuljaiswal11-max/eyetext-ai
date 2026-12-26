@@ -8,6 +8,7 @@ import {
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs";
 import {
   MESH_THEMES,
+  assessCameraQuality,
   estimateBinocularVergence,
   stackBurstFrames,
 } from "/cv_math.js";
@@ -435,6 +436,13 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
     hudExprTag.textContent = "EXPRESSION: —";
     document.getElementById("mLandmarks").textContent = "0";
     document.getElementById("loupeInfo").textContent = "NO IRIS LOCKED";
+    const lostQual = assessCameraQuality({ width: srcW, height: srcH, facePresent: false });
+    lastBiometrics.quality = lostQual;
+    renderQualityDiagnostics(lostQual);
+    window.EyeTextGazeStream?.onTick({
+      facePresent: false, gazeX: 0.5, gazeY: 0.5, avgBlink: 0,
+      confidence: 0, fps: fpsSmooth, latencyMs,
+    });
     setActionButtons(false);
     return;
   }
@@ -579,6 +587,30 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
     expr,
   };
 
+  // Structured Camera Quality Diagnostics (resolution, focus, lighting, distance)
+  const camQual = assessCameraQuality({
+    width: srcW,
+    height: srcH,
+    sharpness: qual.sharpness,
+    brightness: qual.brightness,
+    ipdPx: ipd,
+    facePresent: true,
+  });
+  lastBiometrics.quality = camQual;
+  renderQualityDiagnostics(camQual);
+
+  // Publish safe, non-identifying gaze/blink tick for the opt-in Eye Control tab
+  const gxNorm = mirror ? (1 - gazeOff.hxRatio) : gazeOff.hxRatio;
+  window.EyeTextGazeStream?.onTick({
+    facePresent: true,
+    gazeX: Math.max(0, Math.min(1, gxNorm)),
+    gazeY: Math.max(0, Math.min(1, gazeOff.vyRatio)),
+    avgBlink,
+    confidence: Math.min(1, Math.max(0.3, symmetry / 100)),
+    fps: fpsSmooth,
+    latencyMs,
+  });
+
   const md = document.querySelector("details.matrix");
   if (md && md.open && cats.length) {
     document.getElementById("allBlendshapes").innerHTML = [...cats].sort((x, y) => y.score - x.score)
@@ -589,11 +621,30 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
   if (history.length > MAX_HISTORY) history.shift();
   drawTimeline();
 
-  if (opts.autoCap.checked && qual.sharpness >= 300 && verg.distanceCm <= 40 && now - lastAutoCapTs > 4500) {
+  if (opts.autoCap.checked && camQual.ocrSafe && qual.sharpness >= 300 && verg.distanceCm <= 40 && now - lastAutoCapTs > 4500) {
     lastAutoCapTs = now;
     const u = captureEyeCropDataUrl("left");
     if (u) { saveSnapshotCard(u, "AUTO EYE"); logEvent("AUTO", `Auto-captured sharp eye (${verg.distanceCm.toFixed(0)}cm).`); }
   }
+}
+
+function renderQualityDiagnostics(camQual) {
+  const pill = document.getElementById("diagOverallPill");
+  const summary = document.getElementById("diagSummary");
+  const grid = document.getElementById("diagChecks");
+  if (!pill || !summary || !grid) return;
+
+  const cls = camQual.status === "good" ? "ready" : camQual.status === "warn" ? "busy" : "err";
+  const label = camQual.status === "good" ? "GOOD" : camQual.status === "warn" ? "WARN" : "REJECT";
+  pill.className = `status-pill ${cls}`;
+  pill.innerHTML = `<span class="status-dot"></span><span>${label}</span>`;
+  summary.textContent = camQual.summary;
+  grid.innerHTML = camQual.checks
+    .map(
+      (c) =>
+        `<div class="diag-chip ${c.level}"><strong>${c.key.toUpperCase()}</strong><span>${c.value}</span></div>`,
+    )
+    .join("");
 }
 
 function captureEyeCropCanvas(side) {
@@ -769,8 +820,43 @@ btnStop.onclick = () => { stopLive(); logEvent("CAM", "Stopped."); };
 btnSwitch.onclick = () => { facingMode = facingMode === "user" ? "environment" : "user"; opts.mirror.checked = facingMode === "user"; startLiveCamera(); };
 btnExpand.onclick = () => toggleTheater();
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isTheater) toggleTheater(false); });
-btnAutoOcr.onclick = () => { const c = captureEyeCropCanvas("left"); if (c) { saveSnapshotCard(c.toDataURL("image/png"), "OCR CROP"); runDualPassLiveOcr(c, "Left Eye Crop"); } };
-btnBurstStack.onclick = runBurstStackAndOcr;
+btnAutoOcr.onclick = () => {
+  const consentBox = document.getElementById("reflConsent");
+  if (consentBox && !consentBox.checked) {
+    setLiveOcrPill("busy", "CONSENT NEEDED");
+    liveOcrMeta.textContent = "Confirm explicit reflection consent in Corneal Lab & OCR (own eye / consented material only).";
+    logEvent("PRIVACY", "Blocked live reflection OCR pending explicit consent.");
+    return;
+  }
+  const q = lastBiometrics.quality;
+  if (q && q.status === "reject") {
+    setLiveOcrPill("", "QUALITY REJECT");
+    liveOcrValue.textContent = "(rejected — unreliable frame)";
+    liveOcrMeta.textContent = q.summary;
+    logEvent("QUALITY", `Rejected OCR: ${q.summary}`);
+    return;
+  }
+  const c = captureEyeCropCanvas("left");
+  if (c) { saveSnapshotCard(c.toDataURL("image/png"), "OCR CROP"); runDualPassLiveOcr(c, "Left Eye Crop"); }
+};
+btnBurstStack.onclick = () => {
+  const consentBox = document.getElementById("reflConsent");
+  if (consentBox && !consentBox.checked) {
+    setLiveOcrPill("busy", "CONSENT NEEDED");
+    liveOcrMeta.textContent = "Confirm explicit reflection consent in Corneal Lab & OCR (own eye / consented material only).";
+    logEvent("PRIVACY", "Blocked live burst OCR pending explicit consent.");
+    return;
+  }
+  const q = lastBiometrics.quality;
+  if (q && q.status === "reject") {
+    setLiveOcrPill("", "QUALITY REJECT");
+    liveOcrValue.textContent = "(rejected — unreliable frame)";
+    liveOcrMeta.textContent = q.summary;
+    logEvent("QUALITY", `Rejected burst OCR: ${q.summary}`);
+    return;
+  }
+  runBurstStackAndOcr();
+};
 btnSendL.onclick = () => { const u = captureEyeCropDataUrl("left"); if (u) { saveSnapshotCard(u, "LEFT EYE"); window.EyeTextBridge?.inspectEyeDataUrl(u, "LEFT EYE"); } };
 btnSendR.onclick = () => { const u = captureEyeCropDataUrl("right"); if (u) { saveSnapshotCard(u, "RIGHT EYE"); window.EyeTextBridge?.inspectEyeDataUrl(u, "RIGHT EYE"); } };
 btnSnapRecord.onclick = () => { const u = captureEyeCropDataUrl("left"); if (u) { saveSnapshotCard(u, "SNAPSHOT"); logEvent("SNAP", `Saved (${lastBiometrics.distanceCm.toFixed(0)}cm).`); } };

@@ -14,12 +14,14 @@
         <p class="tagline">478-Point Face Tracking · 3D Binocular Vergence · Specular-Masked Burst SNR · On-Device OCR</p>
       </div>
       <div class="header-right">
-        <nav class="nav">
-          <button class="nav-btn active" data-tab="tracker">Live Tracker</button>
-          <button class="nav-btn" data-tab="lab">Corneal Lab &amp; OCR</button>
-          <button class="nav-btn" data-tab="demo">Demo Video</button>
-          <button class="nav-btn" data-tab="benchmark">Benchmark</button>
-          <button class="nav-btn" data-tab="notebook">Notebook</button>
+        <nav class="nav" role="tablist" aria-label="Studio workspace modes">
+          <button class="nav-btn active" role="tab" aria-selected="true" data-tab="tracker">Live Tracker</button>
+          <button class="nav-btn" role="tab" aria-selected="false" data-tab="eyecontrol">Eye Control</button>
+          <button class="nav-btn" role="tab" aria-selected="false" data-tab="lab">Corneal Lab &amp; OCR</button>
+          <button class="nav-btn" role="tab" aria-selected="false" data-tab="demo">Demo Video</button>
+          <button class="nav-btn" role="tab" aria-selected="false" data-tab="benchmark">Benchmark</button>
+          <button class="nav-btn" role="tab" aria-selected="false" data-tab="tutorial">Tutorial</button>
+          <button class="nav-btn" role="tab" aria-selected="false" data-tab="notebook">Notebook</button>
         </nav>
         <button class="theme-btn" id="btnTheme" title="Toggle White / Dark theme">🌙 Dark</button>
       </div>
@@ -107,7 +109,16 @@
               <div class="kpi"><div class="lbl">Gaze</div><div class="val red" id="mGaze">—</div></div>
               <div class="kpi"><div class="lbl">Blinks / Min</div><div class="val amber" id="mBlinks">0 / min</div></div>
             </div>
-            <div class="privacy-note">🔒 Processing stays 100% inside your browser — zero camera frames are uploaded. Press <strong>ESC</strong> to exit Theater Mode.</div>
+            <div class="privacy-note">🔒 Processing stays 100% inside your browser — zero camera frames are uploaded or retained automatically. Press <strong>ESC</strong> to exit Theater Mode.</div>
+
+            <div class="diag-bar" aria-live="polite">
+              <div class="diag-head">
+                <span>Camera Quality Diagnostics</span>
+                <span id="diagOverallPill" class="status-pill"><span class="status-dot"></span><span>WAITING</span></span>
+              </div>
+              <div id="diagSummary" class="diag-summary">Start camera to check resolution, focus sharpness, lighting, and distance.</div>
+              <div id="diagChecks" class="diag-checks"></div>
+            </div>
           </div>
 
           <!-- Dual Eye Loupes + SNR + Live OCR -->
@@ -234,12 +245,20 @@
     <section id="tab-lab" class="tab-pane">
       <div class="card">
         <div class="card-head">
-          <h2>Corneal Reflection Lab, Glint-Masked Burst Stack &amp; Real OCR</h2>
+          <h2>Corneal Reflection Lab, Glint-Masked Burst Stack &amp; Real OCR <span id="reflModeBadge" class="mode-badge sim">SYNTHETIC SIMULATION</span></h2>
           <div class="btn-row">
             <button class="btn small accent" id="btnLabBurst">Simulate 6× Burst + SNR</button>
             <button class="btn small primary" id="btnRunRealOcr">Run Real OCR</button>
             <button class="btn small" id="btnDownloadBinary">Download Binary PNG</button>
           </div>
+        </div>
+
+        <div class="consent-banner" id="reflConsentBanner">
+          <label class="consent-label">
+            <input type="checkbox" id="reflConsent" />
+            <span>Consented Research Mode: I confirm any real eye image or live crop I analyze is my own eye or explicitly consented test material. Do not capture or infer private screen content from others.</span>
+          </label>
+          <span class="badge warn">SYNTHETIC DEFAULT</span>
         </div>
         <div class="controls-grid">
           <div>
@@ -341,21 +360,45 @@
     </section>
 
     <!-- TAB 4: BENCHMARK -->
-    <section id="tab-benchmark" class="tab-pane">
+    <section id="tab-benchmark" class="tab-pane" role="tabpanel">
+      <div class="disclaimer-box">
+        <strong>Transparency Notice (Simulation vs. Measured Real-World Results):</strong>
+        All benchmark metrics below are measured on <strong>procedurally synthesized renders (<code>SYNTHETIC_SIMULATION</code>)</strong>, not real human eye photographs. Do not interpret synthetic scores as 100% real-world accuracy. Real webcam performance depends heavily on macro optics, lighting, blur, and screen contrast.
+      </div>
       <div class="card">
-        <div class="card-head"><h2>All 7 Benchmark Cases — Stage Explorer</h2></div>
+        <div class="card-head"><h2>Regression Set — 7 Synthetic Cases <span class="mode-badge sim">SYNTHETIC</span></h2></div>
         <div class="case-tabs" id="caseTabs"></div>
         <img id="caseImg" class="strip-img" alt="Pipeline stage strip" />
         <p id="caseMeta" style="font-size:12.5px;color:var(--muted);margin:10px 0 0;"></p>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Detailed Accuracy &amp; Latency Table</h2></div>
+        <div class="card-head"><h2>Detailed Regression Accuracy &amp; Latency Table</h2></div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr><th>Case</th><th>Difficulty</th><th>Ground Truth</th><th>Prediction</th><th>Conf</th><th>Char Acc</th><th>Exact</th><th>Latency</th></tr>
             </thead>
             <tbody id="benchBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Independent Synthetic Stress Benchmark (12 Cases, 3 Negative Controls) <span class="mode-badge sim">SYNTHETIC</span></h2></div>
+        <div class="kpi-row" style="margin-bottom:12px;">
+          <div class="kpi"><div class="lbl">Exact Match</div><div class="val green" id="ind-exact">—</div></div>
+          <div class="kpi"><div class="lbl">Avg CER</div><div class="val amber" id="ind-cer">—</div></div>
+          <div class="kpi"><div class="lbl">Mean Conf</div><div class="val cyan" id="ind-conf">—</div></div>
+          <div class="kpi"><div class="lbl">Safe Reject Rate</div><div class="val" id="ind-rej">—</div></div>
+          <div class="kpi"><div class="lbl">False Positives</div><div class="val green" id="ind-fp">—</div></div>
+          <div class="kpi"><div class="lbl">Avg Latency</div><div class="val" id="ind-lat">—</div></div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Case</th><th>Category</th><th>Ground Truth</th><th>Prediction</th><th>Conf</th><th>CER</th><th>Status</th><th>Latency</th></tr>
+            </thead>
+            <tbody id="indBenchBody"></tbody>
           </table>
         </div>
       </div>
@@ -407,9 +450,143 @@
         </div>
       </div>
     </section>
+    <!-- NEW TAB: CONSENT-BASED EYE CONTROL ASSISTANT (BROWSER MVP) -->
+    <section id="tab-eyecontrol" class="tab-pane" role="tabpanel" aria-label="Eye Control Assistant">
+      <div class="consent-banner">
+        <label class="consent-label">
+          <input type="checkbox" id="ecConsent" />
+          <span>Opt-In Eye Control Consent: I enable local-only gaze pointer control for my own computer inside this browser tab. No video is stored, no identity is tracked, and eye reflections are never read in this mode.</span>
+        </label>
+        <span id="ecStatusPill" class="status-pill"><span class="status-dot"></span><span>CONSENT REQUIRED</span></span>
+      </div>
+
+      <div class="ec-grid">
+        <div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Hands-Free Gaze Controls &amp; On-Screen Keyboard</h2>
+              <div class="btn-row">
+                <button class="btn small accent" id="ecBtnStartCam">Start Camera</button>
+                <button class="btn small primary" id="ecBtnToggle" disabled>Enable Eye Control</button>
+                <button class="btn small" id="ecBtnPause" disabled>Pause (Esc)</button>
+              </div>
+            </div>
+
+            <div class="ec-action-grid">
+              <button type="button" class="ec-action" id="ecBtnScrollUp" data-ec-target="scroll-up">⬆ Scroll Up</button>
+              <button type="button" class="ec-action" id="ecBtnScrollDown" data-ec-target="scroll-down">⬇ Scroll Down</button>
+              <button type="button" class="ec-action" id="ecBtnSpeak" data-ec-target="speak">🔊 Speak Message</button>
+              <button type="button" class="ec-action" id="ecBtnClearText" data-ec-target="clear-text">🗑 Clear Text</button>
+            </div>
+
+            <label class="ctrl" for="ecTextOut">Typed Message (Dwell or Click Keys Below)</label>
+            <textarea id="ecTextOut" class="ec-text-area" placeholder="Look at keys on the on-screen keyboard to type hands-free..."></textarea>
+
+            <div id="ecKeyboard" class="ec-keyboard" aria-label="Accessible on-screen keyboard"></div>
+            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite">Check the consent box above to begin Eye Control onboarding.</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-head"><h2>Calibration &amp; Quality</h2></div>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <button class="btn small primary" id="ecBtnCal5" disabled>5-Point Calibrate</button>
+              <button class="btn small accent" id="ecBtnCal9" disabled>9-Point Calibrate</button>
+              <button class="btn small" id="ecBtnResetCal" disabled>Reset</button>
+            </div>
+            <div class="bio-grid">
+              <div class="bio-box"><div class="lbl">Calibration</div><div class="val" id="ecCalQuality">Uncalibrated</div></div>
+              <div class="bio-box"><div class="lbl">Mean Error</div><div class="val" id="ecCalError">—</div></div>
+              <div class="bio-box"><div class="lbl">Track Conf</div><div class="val" id="ecTrackConf">0%</div></div>
+              <div class="bio-box"><div class="lbl">FPS / Lat</div><div class="val"><span id="ecFps">0</span> / <span id="ecLatency">0 ms</span></div></div>
+            </div>
+
+            <label class="ctrl" for="ecSens">Pointer Sensitivity: <strong id="ecValSens">1.0×</strong></label>
+            <input id="ecSens" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+
+            <label class="ctrl" for="ecSmooth">Adaptive Smoothing: <strong id="ecValSmooth">0.50</strong></label>
+            <input id="ecSmooth" type="range" min="0.1" max="0.95" step="0.05" value="0.50" />
+
+            <label class="ctrl" for="ecDwell">Dwell-to-Click Duration: <strong id="ecValDwell">1100 ms</strong></label>
+            <input id="ecDwell" type="range" min="400" max="2500" step="100" value="1100" />
+
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;">
+              <input id="ecBlinkClick" type="checkbox" /> Optional Blink-Click (260–950 ms guard)
+            </label>
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="ecScrollZones" type="checkbox" /> Hands-Free Edge Scroll Zones
+            </label>
+            <div class="privacy-note">Emergency Stop: press <strong>Escape</strong> anytime to instantly pause and hide the gaze pointer. Desktop-wide control requires a separate opt-in OS accessibility companion (see <code>docs/DESKTOP_COMPANION_DESIGN.md</code>).</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NEW TAB: INTERACTIVE DUAL-MODE TUTORIAL -->
+    <section id="tab-tutorial" class="tab-pane" role="tabpanel" aria-label="Interactive Tutorial">
+      <div class="card">
+        <div class="card-head">
+          <h2>Interactive Tutorial — Both Modes, Privacy &amp; Limitations</h2>
+          <div class="tut-switcher">
+            <button class="btn small primary tut-mode-btn active" data-tut="eyecontrol">Eye Control Guide</button>
+            <button class="btn small tut-mode-btn" data-tut="reflection">Reflection Reader Guide</button>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+          <span>Checklist Progress</span>
+          <strong id="tutProgressText">0 / 5 steps completed (0%)</strong>
+        </div>
+        <div class="tut-progress-track"><div id="tutProgressFill" class="tut-progress-fill"></div></div>
+        <div id="tutStepList" class="tut-step-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Privacy Protections &amp; Honest Limitations</h2></div>
+        <div class="note-grid">
+          <div class="note-item"><strong>Local-Only Processing</strong>Camera frames, landmarks, gaze predictions, and OCR execute inside your browser. No video or biometric data is stored automatically or sent to external servers.</div>
+          <div class="note-item"><strong>Explicit Consent First</strong>Both <em>Eye Control</em> and real-image <em>Reflection Reader</em> require opt-in consent. Reflection Reader defaults to synthetic simulation data.</div>
+          <div class="note-item"><strong>No 100% Real-World Claims</strong>Synthetic benchmarks verify algorithm stability under controlled conditions; real eyes involve eyelashes, blink motion, glare, and camera-distance limits.</div>
+          <div class="note-item"><strong>Browser Sandbox Default</strong>Eye Control operates strictly inside this web tab. OS-wide mouse/keyboard control is intentionally separated into an opt-in companion architecture that respects standard OS permissions.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Global Eye Control Gaze Pointer with SVG Dwell Progress Ring -->
+  <div id="ecGazePointer" class="ec-pointer" aria-hidden="true">
+    <svg viewBox="0 0 54 54">
+      <circle class="ring-bg" cx="27" cy="27" r="22"></circle>
+      <circle id="ecDwellRingCircle" class="ring-fg" cx="27" cy="27" r="22"></circle>
+    </svg>
+    <div class="dot"></div>
+  </div>
+
+  <!-- Guided 5/9-Point Calibration Overlay -->
+  <div id="ecCalOverlay" class="ec-cal-overlay" role="dialog" aria-modal="true" aria-label="Gaze Calibration">
+    <div id="ecCalDot" class="ec-cal-dot"></div>
+    <div class="ec-cal-hud">
+      <h3 style="margin:0 0 8px;">Guided Gaze Calibration</h3>
+      <p id="ecCalPrompt" style="margin:0 0 8px;color:#cbd5e1;font-size:14px;">Look directly at the glowing red dot.</p>
+      <div id="ecCalProgress" style="font-family:var(--mono);font-size:18px;font-weight:800;color:#38bdf8;margin-bottom:12px;">0%</div>
+      <button type="button" class="btn small" id="ecCalCancel">Cancel (Esc)</button>
+    </div>
+  </div>
+
+  <!-- Explicit Confirmation Modal for Consequential Actions -->
+  <div id="ecConfirmModal" class="ec-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ecConfirmTitle">
+    <div class="ec-modal">
+      <h3 id="ecConfirmTitle">Confirm Action</h3>
+      <p id="ecConfirmText">Are you sure?</p>
+      <div class="btn-row" style="justify-content:flex-end;">
+        <button type="button" class="btn small" id="ecConfirmNo">Cancel</button>
+        <button type="button" class="btn small primary" id="ecConfirmYes">Confirm</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="/app.js"></script>
   <script type="module" src="/tracker.js"></script>
+  <script type="module" src="/eye_control_ui.js"></script>
 </body>
 </html>

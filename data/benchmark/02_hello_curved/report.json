@@ -1,9 +1,9 @@
 {
   "source": "02_hello_curved.png",
-  "timestamp": "2026-12-24T18:00:19",
+  "timestamp": "2026-12-26T16:06:12",
   "sharpness": 113.55,
   "brightness": 96.81,
-  "latency_ms": 1659.03,
+  "latency_ms": 1218.81,
   "eye_detection": {
     "bbox": [
       338,

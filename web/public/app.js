@@ -20,14 +20,20 @@ themeBtn?.addEventListener("click", () => {
   applyTheme((document.documentElement.getAttribute("data-theme") || "light") === "light" ? "dark" : "light");
 });
 
-// Tabs
+// Tabs (accessible ARIA tablist sync)
 function switchTab(name) {
-  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    const active = b.dataset.tab === name;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  document.querySelectorAll(".tab-pane").forEach((p) => {
+    p.classList.toggle("active", p.id === "tab-" + name);
+  });
 }
 document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
-// Load verified benchmark results
+// Load verified regression benchmark results (labeled SYNTHETIC_SIMULATION)
 fetch("/media/benchmark_report.json")
   .then((r) => r.json())
   .then((data) => {
@@ -69,6 +75,38 @@ fetch("/media/benchmark_report.json")
       tbody.appendChild(tr);
     });
     showCase(0);
+  })
+  .catch(() => {});
+
+// Load independent 12-case synthetic stress benchmark
+fetch("/media/independent_report.json")
+  .then((r) => r.json())
+  .then((data) => {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set("ind-exact", (data.exact_match_rate * 100).toFixed(1) + "%");
+    set("ind-cer", (data.avg_cer * 100).toFixed(1) + "%");
+    set("ind-conf", Number(data.mean_confidence || 0).toFixed(1) + "%");
+    set("ind-rej", (data.failure_or_rejection_rate * 100).toFixed(1) + "%");
+    set("ind-fp", (data.false_positive_rate * 100).toFixed(1) + "%");
+    set("ind-lat", Number(data.avg_latency_ms || 0).toFixed(0) + " ms");
+
+    const body = document.getElementById("indBenchBody");
+    if (!body) return;
+    body.innerHTML = "";
+    data.results.forEach((c) => {
+      const tr = document.createElement("tr");
+      const badge = c.exact_match
+        ? `<span class="badge ok">YES</span>`
+        : (!c.accepted ? `<span class="badge warn">SAFE REJECT</span>` : `<span class="badge red">MISS</span>`);
+      tr.innerHTML =
+        `<td>${c.filename}</td><td>${c.category}</td>` +
+        `<td>${c.ground_truth || "<em>&lt;EMPTY&gt;</em>"}</td>` +
+        `<td><strong>${c.prediction || "<em>&lt;REJECTED&gt;</em>"}</strong></td>` +
+        `<td>${Number(c.confidence).toFixed(1)}%</td>` +
+        `<td>${(c.cer * 100).toFixed(1)}%</td>` +
+        `<td>${badge}</td><td>${Number(c.latency_ms).toFixed(0)} ms</td>`;
+      body.appendChild(tr);
+    });
   })
   .catch(() => {});
 
@@ -367,3 +405,85 @@ window.EyeTextBridge = {
 };
 
 renderLab();
+
+// ===== Explicit Reflection Reader Consent Gate (Synthetic by Default) =====
+const reflConsent = document.getElementById("reflConsent");
+const reflBanner = document.getElementById("reflConsentBanner");
+const reflModeBadge = document.getElementById("reflModeBadge");
+const uploadEyeInput = document.getElementById("uploadEye");
+
+function syncReflConsent() {
+  const ok = Boolean(reflConsent?.checked);
+  if (reflBanner) reflBanner.classList.toggle("ok", ok);
+  if (uploadEyeInput) uploadEyeInput.disabled = !ok;
+  if (reflModeBadge) {
+    reflModeBadge.textContent = ok && uploadedImg ? "CONSENTED RESEARCH INPUT" : "SYNTHETIC SIMULATION";
+    reflModeBadge.className = "mode-badge " + (ok && uploadedImg ? "live" : "sim");
+  }
+}
+reflConsent?.addEventListener("change", syncReflConsent);
+syncReflConsent();
+
+// Update mode badge when switching synthetic vs consented upload
+document.getElementById("btnSynthetic")?.addEventListener("click", syncReflConsent);
+document.getElementById("btnBlank")?.addEventListener("click", syncReflConsent);
+
+// ===== Interactive Dual-Mode Tutorial Controller =====
+const TUTORIAL_STEPS = {
+  eyecontrol: [
+    { title: "1. Review Privacy & Opt In", desc: "Check the Eye Control consent box. All tracking stays inside your browser — no video is recorded, stored, or sent to any server." },
+    { title: "2. Start Camera & Check Diagnostics", desc: "Click Start Camera and verify Lighting, Focus, and Face detection show GOOD or WARN in the diagnostics bar." },
+    { title: "3. Run 5-Point or 9-Point Calibration", desc: "Keep your head steady while gazing at each red target dot. Check the quality badge (Excellent / Good / Fair) and recalibrate if needed." },
+    { title: "4. Practice Dwell-to-Click & Optional Blink-Click", desc: "Enable Eye Control, rest your gaze over a large button or keyboard key to fill the circular dwell ring. Blink-click is optional and requires a deliberate 260–950 ms blink." },
+    { title: "5. Learn Emergency Controls & Limits", desc: "Press Escape anytime for instant pause. Auto-pause activates if tracking is lost for >1.2 seconds. Eye Control works inside this browser app only (desktop-wide control requires a separate opt-in companion)." },
+  ],
+  reflection: [
+    { title: "1. Start in Synthetic Mode First", desc: "Test the Corneal Lab using the built-in synthetic eye render (`SYNTHETIC SIMULATION`) to understand unwarping, glint masking, CLAHE, and blank-glint rejection without a camera." },
+    { title: "2. Confirm Explicit Research Consent", desc: "Before uploading real eye images or reading live eye crops, confirm the consent box. Only test your own eye or voluntarily consented material — never infer private screen content from others." },
+    { title: "3. Verify Camera Quality Diagnostics", desc: "Check Resolution (≥640×480), Focus/Blur, Lighting, and Distance/IPD. Unreliable frames are automatically rejected instead of guessing." },
+    { title: "4. Understand Real-World Optical Limits", desc: "Synthetic benchmarks show controlled simulation behavior, not real-world accuracy. Standard 720p webcams at 50 cm produce tiny irises where corneal letters are only 1–3 px tall." },
+    { title: "5. Compare Simulation vs Measured Results", desc: "Open the Benchmark tab to review both the 7-case regression set and the 12-case independent synthetic stress test — including failure/rejection rates and negative controls." },
+  ],
+};
+
+const tutDone = { eyecontrol: new Set(), reflection: new Set() };
+let activeTutMode = "eyecontrol";
+
+function renderTutorial() {
+  const list = document.getElementById("tutStepList");
+  const fill = document.getElementById("tutProgressFill");
+  const label = document.getElementById("tutProgressText");
+  if (!list) return;
+  const steps = TUTORIAL_STEPS[activeTutMode] || [];
+  const doneSet = tutDone[activeTutMode];
+
+  document.querySelectorAll(".tut-mode-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tut === activeTutMode);
+  });
+
+  list.innerHTML = "";
+  steps.forEach((st, idx) => {
+    const isDone = doneSet.has(idx);
+    const row = document.createElement("label");
+    row.className = "tut-step" + (isDone ? " done" : "");
+    row.innerHTML = `<input type="checkbox" ${isDone ? "checked" : ""} /><div><strong>${st.title}</strong><p>${st.desc}</p></div>`;
+    row.querySelector("input").addEventListener("change", (e) => {
+      if (e.target.checked) doneSet.add(idx);
+      else doneSet.delete(idx);
+      renderTutorial();
+    });
+    list.appendChild(row);
+  });
+
+  const pct = steps.length ? Math.round((doneSet.size / steps.length) * 100) : 0;
+  if (fill) fill.style.width = `${pct}%`;
+  if (label) label.textContent = `${doneSet.size} / ${steps.length} steps completed (${pct}%)`;
+}
+
+document.querySelectorAll(".tut-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeTutMode = btn.dataset.tut;
+    renderTutorial();
+  });
+});
+renderTutorial();

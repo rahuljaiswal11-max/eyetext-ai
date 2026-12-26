@@ -1,9 +1,9 @@
 {
   "source": "03_open_mirrored.png",
-  "timestamp": "2026-12-24T18:00:20",
+  "timestamp": "2026-12-26T16:06:13",
   "sharpness": 133.05,
   "brightness": 96.7,
-  "latency_ms": 1344.71,
+  "latency_ms": 1254.28,
   "eye_detection": {
     "bbox": [
       338,

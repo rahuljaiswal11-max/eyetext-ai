@@ -1,9 +1,9 @@
 {
   "source": "04_ai_lab_low_contrast.png",
-  "timestamp": "2026-12-24T18:00:22",
+  "timestamp": "2026-12-26T16:06:15",
   "sharpness": 81.83,
   "brightness": 96.7,
-  "latency_ms": 1458.16,
+  "latency_ms": 1263.29,
   "eye_detection": {
     "bbox": [
       338,
