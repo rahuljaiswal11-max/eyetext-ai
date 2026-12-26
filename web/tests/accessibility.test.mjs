@@ -69,6 +69,7 @@ test("Eye Control visualizers, mode selector, and ECharts containers are wired",
     "ecStep3",
     "ecAutoZoom",
     "ecBtnRecenter",
+    "ecActionLog",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Missing element #${id}`);
   }

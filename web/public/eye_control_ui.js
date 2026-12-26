@@ -13,8 +13,8 @@ import {
   fuseGazeFeatures,
   getCalibrationTargets,
   trimmedMedian,
-} from "./gaze_control.js?v=4";
-import { renderEcSparkline } from "./charts.js?v=4";
+} from "./gaze_control.js?v=5";
+import { renderEcSparkline } from "./charts.js?v=5";
 
 const calibrator = new GazeCalibrator();
 const smoother = new AdaptiveGazeSmoother();
@@ -125,7 +125,7 @@ function hidePointer(els) {
 
 function syncOnboardingSteps(els) {
   const camLive = Boolean(latestSample && latestSample.facePresent);
-  const calReady = calibrator.isCalibrated() || (enabled && consentGiven) || trackMode === "mouse";
+  const calReady = calibrator.isCalibrated() || trackMode === "mouse";
 
   if (els.step1) {
     els.step1.classList.toggle("done", consentGiven || trackMode === "mouse");
@@ -347,16 +347,17 @@ function drawCamPreview(els, sample) {
     22,
   );
 
-  // Distance coaching badge when user sits far away (like ~12% face width)
+  // Distance coaching badge when user sits far away (accurately reflects Auto-Zoom state)
   if (sample.facePresent && faceWidthPct > 0 && faceWidthPct < 19) {
     ctx.fillStyle = "rgba(180,83,9,0.90)";
-    ctx.fillRect(8, h - 28, Math.min(w - 16, 355), 21);
+    ctx.fillRect(8, h - 28, Math.min(w - 16, 390), 21);
     ctx.fillStyle = "#fff";
     ctx.font = "700 10.5px sans-serif";
+    const zoomNote = autoZoom ? "Auto-Zoom ON" : "Auto-Zoom OFF (tick Auto-Zoom above)";
     ctx.fillText(
       trackMode === "iris"
-        ? "Far from cam — switch to Hybrid (Iris+Head) or sit closer!"
-        : "Face is far — Auto-Zoom ON (Hybrid mode tracks head+eyes smoothly)",
+        ? `Face far (${zoomNote}) — switch to Hybrid mode!`
+        : `Face far (${zoomNote}) — Hybrid tracks head+eyes smoothly`,
       14,
       h - 14,
     );
@@ -701,13 +702,48 @@ export function initEyeControlUI() {
   drawCamPreview(els, null);
   drawGazeVisualizer(els, 0.5, 0.5);
 
+  const logEcAction = (label) => {
+    const logEl = document.getElementById("ecActionLog");
+    if (!logEl) return;
+    const empty = logEl.querySelector(".ec-log-empty");
+    if (empty) empty.remove();
+    const row = document.createElement("div");
+    row.className = "event-row";
+    const ts = new Date().toTimeString().slice(0, 8);
+    row.innerHTML = `<span>[${ts}]</span>${label}`;
+    logEl.prepend(row);
+    while (logEl.children.length > 15) logEl.removeChild(logEl.lastChild);
+  };
+
   // Practice target pads (verify dwell-click accuracy visually)
   document.querySelectorAll(".ec-target-pad").forEach((pad) => {
     pad.addEventListener("click", () => {
       hitCount++;
       if (els.ecHits) els.ecHits.textContent = String(hitCount);
+      logEcAction(`Clicked ${pad.textContent?.trim()}`);
       pad.classList.add("hit");
       setTimeout(() => pad.classList.remove("hit"), 450);
+    });
+  });
+
+  // Real-world AAC Quick Phrases (dwell or click to type + speak aloud locally)
+  document.querySelectorAll(".ec-phrase-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const phrase = btn.dataset.ecPhrase || btn.textContent?.trim() || "";
+      if (!phrase) return;
+      if (els.textOut) {
+        els.textOut.value = els.textOut.value.trim() ? `${els.textOut.value.trim()} ${phrase}` : phrase;
+      }
+      if ("speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(new SpeechSynthesisUtterance(phrase));
+        } catch {}
+      }
+      showNotice(els, `Spoke phrase locally: "${phrase}"`);
+      logEcAction(`Quick Phrase → "${phrase}"`);
+      btn.classList.add("hit");
+      setTimeout(() => btn.classList.remove("hit"), 500);
     });
   });
 

@@ -1051,4 +1051,42 @@ th.sort-desc::after { content: " ↓"; color: var(--cyan); }
 .ec-step-pill.done span { font-size: 0; }
 .ec-step-pill.done span::after { font-size: 12px; }
 
+/* Real-World AAC Quick Phrase Buttons (dwell or click to speak aloud) */
+.ec-phrase-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 10px;
+}
+@media (max-width: 900px) {
+  .ec-phrase-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .ec-phrase-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.ec-phrase-btn {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.ec-phrase-btn:hover,
+.ec-phrase-btn.ec-hover {
+  border-color: var(--green);
+  background: var(--green-bg);
+  color: var(--green);
+  transform: translateY(-1px);
+}
+.ec-phrase-btn.hit {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
 
