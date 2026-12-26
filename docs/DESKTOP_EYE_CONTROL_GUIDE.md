@@ -15,24 +15,23 @@ Local-only Python companion that maps webcam **478-point iris + head-pose tracki
 
 ## Installation & Quick Start (Windows / macOS / Linux)
 ```bash
-# 1. Create/activate virtual environment inside the repo
+# 1. Create virtual environment inside the repo
 python -m venv .venv-desktop
-# Windows PowerShell:
-.venv-desktop\Scripts\Activate.ps1
-# macOS / Linux:
-source .venv-desktop/bin/activate
 
-# 2. Install desktop dependencies
-pip install -r requirements-desktop.txt
+# 2. Install desktop dependencies (no Activate.ps1 needed on Windows!)
+# Windows PowerShell:
+.\.venv-desktop\Scripts\python.exe -m pip install -r requirements-desktop.txt
+# macOS / Linux:
+./.venv-desktop/bin/python -m pip install -r requirements-desktop.txt
 
 # 3. Run headless math self-test (no webcam needed)
-python -m desktop_eye_control.app --self-test
+.\.venv-desktop\Scripts\python.exe -m desktop_eye_control.app --self-test
 
 # 4. Safe dry-run first (no OS cursor hijack!)
-python -m desktop_eye_control.app --dry-run --mode hybrid --points 5 --filter kalman
+.\.venv-desktop\Scripts\python.exe -m desktop_eye_control.app --dry-run --mode hybrid --points 5 --filter kalman
 
 # 5. Live OS control (requires explicit consent confirmation)
-python -m desktop_eye_control.app --mode hybrid --points 5 --filter kalman
+.\.venv-desktop\Scripts\python.exe -m desktop_eye_control.app --mode hybrid --points 5 --filter kalman
 ```
 
 ## Runtime Hotkeys & Safety Guardrails

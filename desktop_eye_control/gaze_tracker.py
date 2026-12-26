@@ -142,46 +142,105 @@ def fuse_gaze(
 
 
 class MediaPipeHybridTracker:
-    """Lazy-loading MediaPipe 478-point FaceMesh tracker (runs 100% locally)."""
+    """Lazy-loading MediaPipe 478-point tracker supporting BOTH APIs:
+    1. Legacy `mp.solutions.face_mesh` (mediapipe <= 0.10.21)
+    2. Modern `mediapipe.tasks.python.vision.FaceLandmarker` (mediapipe >= 0.10.30)
+
+    All video frames remain 100% local on-device.
+    """
+
+    TASK_MODEL_URL = (
+        "https://storage.googleapis.com/mediapipe-models/"
+        "face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+    )
 
     def __init__(self, cfg: EyeControlConfig) -> None:
         self.cfg = cfg
         self._mesh = None
+        self._landmarker = None
+        self._backend: Optional[str] = None
+        self._mp = None
+        self._last_ts_ms: int = 0
+
+    def _download_task_model(self) -> str:
+        from pathlib import Path
+        import urllib.request
+
+        cache_dir = Path.home() / ".cache" / "eyetext_ai"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        model_path = cache_dir / "face_landmarker.task"
+        if not model_path.exists() or model_path.stat().st_size < 100_000:
+            print(f"[INFO] Downloading MediaPipe face_landmarker.task once to {model_path} ...")
+            urllib.request.urlretrieve(self.TASK_MODEL_URL, str(model_path))
+        return str(model_path)
 
     def _ensure_model(self) -> None:
-        if self._mesh is not None:
+        if self._backend is not None:
             return
         try:
             import mediapipe as mp
         except ImportError as exc:
             raise RuntimeError(
-                "MediaPipe is not installed. Run: pip install -r requirements-desktop.txt"
+                "MediaPipe is not installed. Run: python -m pip install -r requirements-desktop.txt"
             ) from exc
 
-        if not hasattr(mp, "solutions") or not hasattr(mp.solutions, "face_mesh"):
-            raise RuntimeError(
-                "Installed MediaPipe build does not include solutions.face_mesh. "
-                "Install a compatible release (e.g. pip install mediapipe==0.10.21)."
-            )
+        self._mp = mp
 
-        self._mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False,
-            max_num_faces=1,
-            refine_landmarks=True,  # Enables 468 + 10 iris landmarks = 478 points
-            min_detection_confidence=0.5,
+        # Backend 1: Legacy solutions.face_mesh
+        if hasattr(mp, "solutions") and hasattr(mp.solutions, "face_mesh"):
+            self._mesh = mp.solutions.face_mesh.FaceMesh(
+                static_image_mode=False,
+                max_num_faces=1,
+                refine_landmarks=True,  # Enables 468 + 10 iris landmarks = 478 points
+                min_detection_confidence=0.5,
+                min_tracking_confidence=0.5,
+            )
+            self._backend = "solutions"
+            return
+
+        # Backend 2: Modern MediaPipe Tasks FaceLandmarker
+        try:
+            from mediapipe.tasks.python import BaseOptions, vision
+        except ImportError as exc:
+            raise RuntimeError(
+                "Installed MediaPipe build lacks both solutions.face_mesh and tasks.vision. "
+                "Reinstall via: python -m pip install -r requirements-desktop.txt"
+            ) from exc
+
+        model_path = self._download_task_model()
+        options = vision.FaceLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=model_path),
+            running_mode=vision.RunningMode.VIDEO,
+            num_faces=1,
+            min_face_detection_confidence=0.5,
+            min_face_presence_confidence=0.5,
             min_tracking_confidence=0.5,
         )
+        self._landmarker = vision.FaceLandmarker.create_from_options(options)
+        self._backend = "tasks"
 
     def process_frame(self, frame_bgr: np.ndarray) -> GazeSample:
+        import time
+
         self._ensure_model()
         h, w = frame_bgr.shape[:2]
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-        res = self._mesh.process(rgb)
 
-        if not res.multi_face_landmarks:
-            return GazeSample(face_present=False)
+        raw = None
+        if self._backend == "solutions":
+            res = self._mesh.process(rgb)
+            if not res.multi_face_landmarks:
+                return GazeSample(face_present=False)
+            raw = res.multi_face_landmarks[0].landmark
+        else:
+            ts_ms = max(self._last_ts_ms + 1, int(time.monotonic() * 1000))
+            self._last_ts_ms = ts_ms
+            mp_img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
+            res = self._landmarker.detect_for_video(mp_img, ts_ms)
+            if not res.face_landmarks:
+                return GazeSample(face_present=False)
+            raw = res.face_landmarks[0]
 
-        raw = res.multi_face_landmarks[0].landmark
         lm_px = [(p.x * w, p.y * h) for p in raw]
 
         xs = [p[0] for p in lm_px[:468]]
@@ -221,3 +280,7 @@ class MediaPipeHybridTracker:
         if self._mesh is not None:
             self._mesh.close()
             self._mesh = None
+        if self._landmarker is not None:
+            self._landmarker.close()
+            self._landmarker = None
+        self._backend = None
