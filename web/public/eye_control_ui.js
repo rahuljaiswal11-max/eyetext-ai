@@ -13,8 +13,8 @@ import {
   fuseGazeFeatures,
   getCalibrationTargets,
   trimmedMedian,
-} from "./gaze_control.js";
-import { renderEcSparkline } from "./charts.js";
+} from "./gaze_control.js?v=3";
+import { renderEcSparkline } from "./charts.js?v=3";
 
 const calibrator = new GazeCalibrator();
 const smoother = new AdaptiveGazeSmoother();

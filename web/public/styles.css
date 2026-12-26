@@ -250,9 +250,9 @@ html, body {
   justify-content: center;
   text-align: center;
   padding: 28px;
-  background: linear-gradient(160deg, rgba(248, 250, 252, 0.98), rgba(241, 245, 249, 0.98));
+  background: linear-gradient(160deg, #f8fafc, #eef2f6);
   gap: 10px;
-  z-index: 4;
+  z-index: 6;
 }
 html[data-theme="dark"] .viewport-empty {
   background: radial-gradient(circle at center, rgba(35, 14, 20, 0.72), rgba(6, 9, 15, 0.97));
