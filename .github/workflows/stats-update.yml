@@ -1,0 +1,43 @@
+name: Update Codebase Telemetry
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "src/**"
+      - "web/**"
+      - "android/**"
+      - "desktop_eye_control/**"
+      - "data/benchmark/benchmark_report.json"
+      - "scripts/update_readme.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: eyetext-stats-update
+  cancel-in-progress: false
+
+jobs:
+  update-stats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python3 scripts/update_readme.py
+          python3 scripts/update_readme.py --validate-only
+      - name: Commit only if metrics changed
+        run: |
+          if git diff --quiet -- assets/ data/stats.json README.md; then
+            echo "No telemetry changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/ data/stats.json README.md
+          git commit -m "chore(stats): refresh codebase and benchmark SVGs [skip ci]"
+          git push

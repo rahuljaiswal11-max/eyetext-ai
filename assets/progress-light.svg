@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 292" width="100%" role="img" aria-label="EyeText AI Language and Benchmark Telemetry">
+  <defs>
+    <clipPath id="sc-light"><rect x="40" y="82" width="620" height="12" rx="6"/></clipPath>
+    <linearGradient id="cg-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="1184" height="276" rx="16" fill="url(#cg-light)" stroke="#CBD5E1" stroke-width="1.2"/>
+  <line x1="692" y1="30" x2="692" y2="262" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 5"/>
+
+  <text x="40" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.8" fill="#0284C7">01 // CODEBASE DISTRIBUTION</text>
+  <text x="660" y="46" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748B">514.9 KB</text>
+  <text x="40" y="66" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#475569">48 source files · 13,175 total lines across Python, Web, Desktop &amp; Android</text>
+  <rect x="40" y="82" width="620" height="12" rx="6" fill="#E2E8F0"/>
+  <g clip-path="url(#sc-light)"><rect x="40.0" y="82" width="251.4" height="12" fill="#D97706"/><rect x="291.4" y="82" width="249.0" height="12" fill="#0284C7"/><rect x="540.4" y="82" width="52.7" height="12" fill="#E11D48"/><rect x="593.1" y="82" width="52.4" height="12" fill="#4F46E5"/><rect x="645.5" y="82" width="13.0" height="12" fill="#0891B2"/><rect x="658.5" y="82" width="2.0" height="12" fill="#059669"/></g>
+  
+    <g transform="translate(40, 118)">
+      <circle cx="5" cy="5" r="4" fill="#D97706"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">JavaScript</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="133.8" height="8" rx="4" fill="#D97706">
+        <animate attributeName="width" from="0" to="133.8" dur="0.85s" begin="0.00s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">40.5% · 5,319 LOC</text>
+    </g>
+    <g transform="translate(40, 144)">
+      <circle cx="5" cy="5" r="4" fill="#0284C7"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">Python</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="132.5" height="8" rx="4" fill="#0284C7">
+        <animate attributeName="width" from="0" to="132.5" dur="0.85s" begin="0.08s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">40.2% · 5,460 LOC</text>
+    </g>
+    <g transform="translate(40, 170)">
+      <circle cx="5" cy="5" r="4" fill="#E11D48"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">HTML</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="28.1" height="8" rx="4" fill="#E11D48">
+        <animate attributeName="width" from="0" to="28.1" dur="0.85s" begin="0.16s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">8.5% · 707 LOC</text>
+    </g>
+    <g transform="translate(40, 196)">
+      <circle cx="5" cy="5" r="4" fill="#4F46E5"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">CSS</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="27.9" height="8" rx="4" fill="#4F46E5">
+        <animate attributeName="width" from="0" to="27.9" dur="0.85s" begin="0.24s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">8.4% · 1,360 LOC</text>
+    </g>
+    <g transform="translate(40, 222)">
+      <circle cx="5" cy="5" r="4" fill="#0891B2"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">Kotlin</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="6.9" height="8" rx="4" fill="#0891B2">
+        <animate attributeName="width" from="0" to="6.9" dur="0.85s" begin="0.32s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">2.1% · 288 LOC</text>
+    </g>
+    <g transform="translate(40, 248)">
+      <circle cx="5" cy="5" r="4" fill="#059669"/>
+      <text x="18" y="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0F172A">PowerShell</text>
+      <rect x="128" y="1" width="330" height="8" rx="4" fill="#E2E8F0"/>
+      <rect x="128" y="1" width="4.0" height="8" rx="4" fill="#059669">
+        <animate attributeName="width" from="0" to="4.0" dur="0.85s" begin="0.40s" fill="freeze"/>
+      </rect>
+      <text x="620" y="9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#475569">0.1% · 19 LOC</text>
+    </g>
+
+  <text x="724" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.8" fill="#059669">02 // BENCHMARK REPORT</text>
+  <text x="1158" y="46" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#64748B">SYNTHETIC DATASET</text>
+  <text x="724" y="66" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#475569">Loaded from data/benchmark/benchmark_report.json</text>
+  
+    <g transform="translate(724, 82)">
+      <rect width="212" height="84" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+      <rect x="14" y="0" width="44" height="2" rx="1" fill="#059669"/>
+      <text x="16" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="1.2" fill="#64748B">EXACT MATCH</text>
+      <text x="16" y="54" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#0F172A">100%</text>
+      <text x="16" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#475569">6 positive cases</text>
+    </g>
+    <g transform="translate(946, 82)">
+      <rect width="212" height="84" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+      <rect x="14" y="0" width="44" height="2" rx="1" fill="#0891B2"/>
+      <text x="16" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="1.2" fill="#64748B">AVG CER</text>
+      <text x="16" y="54" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#0F172A">0.0%</text>
+      <text x="16" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#475569">char error rate</text>
+    </g>
+    <g transform="translate(724, 182)">
+      <rect width="212" height="84" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+      <rect x="14" y="0" width="44" height="2" rx="1" fill="#0284C7"/>
+      <text x="16" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="1.2" fill="#64748B">FALSE POSITIVE</text>
+      <text x="16" y="54" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#0F172A">0.0%</text>
+      <text x="16" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#475569">1 negative control</text>
+    </g>
+    <g transform="translate(946, 182)">
+      <rect width="212" height="84" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+      <rect x="14" y="0" width="44" height="2" rx="1" fill="#4F46E5"/>
+      <text x="16" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="1.2" fill="#64748B">AVG LATENCY</text>
+      <text x="16" y="54" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#0F172A">1327 ms</text>
+      <text x="16" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#475569">7 synthetic cases</text>
+    </g>
+</svg>
