@@ -4,6 +4,7 @@
 // Shared identically across Browser, Web Worker, and Node.js automated tests.
 
 export const ACCURACY_GATE_THRESHOLD_NORM = 0.14; // 14% screen mean residual
+export const MIN_TRACK_CONFIDENCE = 0.45; // Freeze cursor below this tracking confidence
 
 /** Normalized calibration target layouts (x, y in [0..1] viewport space). */
 export function getCalibrationTargets(count = 6) {
@@ -136,7 +137,9 @@ export function fuseGazeFeatures(sample = {}, mode = "hybrid") {
   const yawSigned = sample.mirrored ? -yawDeg : yawDeg;
 
   const headX = 0.5 + yawSigned / 24;
-  const headY = 0.5 - pitchDeg / 18;
+  // In MediaPipe right-handed canonical face space (+Y up, +Z toward camera),
+  // tilting head UP yields negative pitchDeg -> smaller screen Y (< 0.5).
+  const headY = 0.5 + pitchDeg / 18;
 
   const blendX = Number.isFinite(sample.blendGazeX) ? sample.blendGazeX : null;
   const blendY = Number.isFinite(sample.blendGazeY) ? sample.blendGazeY : null;
@@ -735,5 +738,32 @@ export function findMagneticTarget(px, py, rects = [], maxRadiusPx = 26) {
     dist: Number(best.dist.toFixed(2)),
     centerX: best.centerX,
     centerY: best.centerY,
+  };
+}
+
+/**
+ * Clamp single-frame normalized cursor jumps so a noisy landmark glitch never
+ * teleports the gaze pointer across the screen while preserving fast saccades.
+ * @param {{x:number, y:number}|null} prev
+ * @param {{x:number, y:number}} next
+ * @param {number} [maxStepNorm=0.22]
+ * @returns {{x:number, y:number}}
+ */
+export function clampCursorJump(prev, next, maxStepNorm = 0.22) {
+  const nx = Math.max(0, Math.min(1, Number.isFinite(next?.x) ? next.x : 0.5));
+  const ny = Math.max(0, Math.min(1, Number.isFinite(next?.y) ? next.y : 0.5));
+  if (!prev || !Number.isFinite(prev.x) || !Number.isFinite(prev.y)) {
+    return { x: nx, y: ny };
+  }
+  const dx = nx - prev.x;
+  const dy = ny - prev.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= maxStepNorm || dist < 1e-6) {
+    return { x: nx, y: ny };
+  }
+  const scale = maxStepNorm / dist;
+  return {
+    x: Math.max(0, Math.min(1, prev.x + dx * scale)),
+    y: Math.max(0, Math.min(1, prev.y + dy * scale)),
   };
 }

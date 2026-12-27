@@ -11,12 +11,12 @@ import {
   assessCameraQuality,
   estimateBinocularVergence,
   stackBurstFrames,
-} from "./cv_math.js?v=9";
+} from "./cv_math.js?v=10";
 import {
   ensureECharts,
   renderBioRadarChart,
   renderTelemetryChart,
-} from "./charts.js?v=9";
+} from "./charts.js?v=10";
 
 const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -623,8 +623,11 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
   const rawBlendX = 0.5 + (((lookRightL + lookRightR) - (lookLeftL + lookLeftR)) / 4) * 1.15;
   const rawBlendY = 0.5 + ((lookDown - lookUp) * 0.65);
 
+  // MediaPipe *Left/*Right blendshapes are in the subject's anatomical frame.
+  // When facing a mirrored front webcam, subject's LEFT IS screen-LEFT (do NOT invert).
+  // When unmirrored (rear camera), flip so coordinate matches raw image X.
   const gxNorm = mirror ? (1 - gazeOff.hxRatio) : gazeOff.hxRatio;
-  const bxNorm = mirror ? (1 - rawBlendX) : rawBlendX;
+  const bxNorm = mirror ? rawBlendX : (1 - rawBlendX);
   let fMinX = 1, fMaxX = 0;
   for (let i = 0; i < Math.min(468, lm.length); i++) {
     if (lm[i].x < fMinX) fMinX = lm[i].x;
@@ -635,6 +638,9 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
     left: Boolean(lm[468] && lm[33] && lm[133]) && earL > 0.14,
     right: Boolean(lm[473] && lm[362] && lm[263]) && earR > 0.14,
   };
+  const eyeLockFactor = (perEyeLock.left && perEyeLock.right) ? 1.0 : ((perEyeLock.left || perEyeLock.right) ? 0.72 : 0.2);
+  const qualityFactor = qual.brightness < 28 ? 0.35 : (qual.sharpness < 35 ? 0.5 : 1.0);
+  const trackConfidence = Math.max(0, Math.min(1, (symmetry / 100) * eyeLockFactor * qualityFactor));
   window.EyeTextGazeStream?.onTick({
     facePresent: true,
     gazeX: Math.max(0, Math.min(1, gxNorm)),
@@ -655,7 +661,7 @@ function processResult(sourceEl, srcW, srcH, result, latencyMs) {
     sharpness: qual.sharpness,
     perEyeLock,
     frameDropCount: window.__eyetextDrops || 0,
-    confidence: Math.min(1, Math.max(0.3, symmetry / 100)),
+    confidence: Number(trackConfidence.toFixed(3)),
     fps: fpsSmooth,
     latencyMs,
     sourceEl,

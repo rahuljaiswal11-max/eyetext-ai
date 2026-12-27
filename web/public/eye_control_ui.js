@@ -11,7 +11,9 @@ import {
   DwellController,
   GazeCalibrator,
   GazeStateClassifier,
+  MIN_TRACK_CONFIDENCE,
   OneEuroFilter2D,
+  clampCursorJump,
   clampPointer,
   detectScrollZone,
   findMagneticTarget,
@@ -19,7 +21,7 @@ import {
   getCalibrationTargets,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=9";
+} from "./gaze_control.js?v=10";
 import {
   MessageHistory,
   ScrollInertia,
@@ -30,12 +32,12 @@ import {
   predictNextWords,
   saveLocalCalibrationProfile,
   savePhraseBanks,
-} from "./aac_module.js?v=9";
-import { renderEcSparkline } from "./charts.js?v=9";
+} from "./aac_module.js?v=10";
+import { renderEcSparkline } from "./charts.js?v=10";
 
 const flags = loadFeatureFlags();
 const calibrator = new GazeCalibrator(); // Main-thread mirror for instant drawing & fallback
-const fallbackFilter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.003 });
+const fallbackFilter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.004 });
 const fallbackClassifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 2.8 });
 const dwell = new DwellController({ dwellMs: 1000, cooldownMs: 850, destructiveMultiplier: 1.6, graceMs: 240 });
 const blinkGuard = new BlinkClickGuard({ minMs: 260, maxMs: 950, cooldownMs: 1100 });
@@ -959,30 +961,38 @@ function updateTelemetryUI(els, sample) {
   }
 }
 
-function handleProcessedFrame(els, normX, normY, gazeState, headWeight, autoTrans, sample, now) {
+function handleProcessedFrame(els, normX, normY, gazeState, headWeight, autoTrans, sample, now, lowConfidence = false) {
   lastGazeState = gazeState;
   lastHeadWeightUsed = headWeight;
   lastAutoTransition = autoTrans;
-  lastPointerNorm = { x: normX, y: normY };
 
   updateTelemetryUI(els, sample);
   drawCamPreview(els, sample);
   syncOnboardingSteps(els);
   if (els.btnRecenter) els.btnRecenter.disabled = !sample.facePresent || trackMode === "mouse";
-  if (els.ecGazeCoord) els.ecGazeCoord.textContent = `${Math.round(normX * 100)}%, ${Math.round(normY * 100)}%`;
+
+  // Immediately freeze cursor position & clicks when paused
+  if (enabled && paused && !calibrating) return;
+
+  const bothEyesLost = sample.facePresent && sample.perEyeLock && !sample.perEyeLock.left && !sample.perEyeLock.right;
+  const confTooLow = lowConfidence || bothEyesLost || (sample.facePresent && Number.isFinite(sample.confidence) && sample.confidence < MIN_TRACK_CONFIDENCE);
+  if (!confTooLow) {
+    lastPointerNorm = { x: normX, y: normY };
+  }
+  if (els.ecGazeCoord) els.ecGazeCoord.textContent = `${Math.round(lastPointerNorm.x * 100)}%, ${Math.round(lastPointerNorm.y * 100)}%`;
 
   if (!enabled || !consentGiven || (calibrator.isCalibrated() && !calibrator.gatePassed && !accuracyGateOverride)) {
     if (sample.facePresent) {
-      gazeTrail.push({ x: normX, y: normY });
+      gazeTrail.push({ x: lastPointerNorm.x, y: lastPointerNorm.y });
       if (gazeTrail.length > 28) gazeTrail.shift();
-      drawGazeVisualizer(els, normX, normY);
+      drawGazeVisualizer(els, lastPointerNorm.x, lastPointerNorm.y);
       const onEcTab = document.getElementById("tab-eyecontrol")?.classList.contains("active");
-      if (consentGiven && !calibrating && !paused && onEcTab && els.pointer) {
-        const clamped = clampPointer(normX * window.innerWidth, normY * window.innerHeight, window.innerWidth, window.innerHeight);
+      if (consentGiven && !calibrating && !paused && onEcTab && els.pointer && !confTooLow) {
+        const clamped = clampPointer(lastPointerNorm.x * window.innerWidth, lastPointerNorm.y * window.innerHeight, window.innerWidth, window.innerHeight);
         els.pointer.classList.add("visible", "preview");
         els.pointer.style.left = `${clamped.x}px`;
         els.pointer.style.top = `${clamped.y}px`;
-      } else {
+      } else if (!sample.facePresent || paused || calibrating || !onEcTab) {
         hidePointer(els);
       }
     } else {
@@ -992,6 +1002,7 @@ function handleProcessedFrame(els, normX, normY, gazeState, headWeight, autoTran
   }
 
   if (!sample.facePresent) {
+    dwell.reset();
     if (trackingLostSince === null) trackingLostSince = now;
     if (!paused && now - trackingLostSince > 1200) {
       pauseAssistant(els, "Auto-paused: face tracking lost. Re-align and press Space or Resume.");
@@ -1001,8 +1012,17 @@ function handleProcessedFrame(els, normX, normY, gazeState, headWeight, autoTran
   trackingLostSince = null;
   if (paused) return;
 
+  // Prevent cursor movement & accidental dwell-click when confidence is too low or both eyes are lost
+  if (confTooLow) {
+    dwell.reset();
+    scrollInertia.reset();
+    setPill(els.statusPill, "busy", "LOW CONFIDENCE — HOLD");
+    drawGazeVisualizer(els, lastPointerNorm.x, lastPointerNorm.y);
+    return;
+  }
+
   syncStatusBadge(els);
-  applyPointerAndInteract(els, normX, normY, sample.avgBlink || 0, now);
+  applyPointerAndInteract(els, lastPointerNorm.x, lastPointerNorm.y, sample.avgBlink || 0, now);
 }
 
 function feedGazeTick(els, sample) {
@@ -1017,6 +1037,13 @@ function feedGazeTick(els, sample) {
   }
 
   if (trackMode === "mouse") { updateTelemetryUI(els, sample); return; }
+
+  // When paused during LIVE Eye Control, keep preview alive but stop cursor processing immediately
+  if (enabled && paused && !calibrating) {
+    updateTelemetryUI(els, sample);
+    drawCamPreview(els, sample);
+    return;
+  }
 
   const fused = fuseGazeFeatures(sample, trackMode);
 
@@ -1072,6 +1099,8 @@ function feedGazeTick(els, sample) {
         faceWidthPct: sample.faceWidthPct,
         mirrored: sample.mirrored,
         avgBlink: sample.avgBlink,
+        confidence: sample.confidence,
+        perEyeLock: sample.perEyeLock,
       },
       mode: trackMode,
       sens,
@@ -1085,6 +1114,13 @@ function feedGazeTick(els, sample) {
   const t0 = performance.now();
   const dt = lastFrameMs > 0 ? Math.max(0.008, Math.min(0.15, (now - lastFrameMs) / 1000)) : 1 / 30;
   lastFrameMs = now;
+  const bothEyesLost = sample.perEyeLock && !sample.perEyeLock.left && !sample.perEyeLock.right;
+  const confLow = Number.isFinite(sample.confidence) && sample.confidence < MIN_TRACK_CONFIDENCE;
+  if (!sample.facePresent || bothEyesLost || confLow) {
+    workerLatencyMs = Number((performance.now() - t0).toFixed(2));
+    handleProcessedFrame(els, lastPointerNorm.x, lastPointerNorm.y, (sample.avgBlink || 0) >= 0.38 ? "BLINK" : "FIXATION", fused.headWeightUsed, fused.autoTransitioned, sample, now, true);
+    return;
+  }
   if (sample.facePresent && !baseline.set && (sample.avgBlink || 0) < 0.38) {
     baselineSamples.push({ x: fused.x, y: fused.y });
     const sumX = baselineSamples.reduce((a, p) => a + p.x, 0);
@@ -1101,22 +1137,23 @@ function feedGazeTick(els, sample) {
     uncalibratedGain: trackMode === "iris" ? 3.6 : 2.4,
   });
   const isBlink = (sample.avgBlink || 0) >= 0.38;
-  const smoothed = isBlink ? lastPointerNorm : fallbackFilter.update(rawPred.x, rawPred.y, dt, smooth);
+  const guardedPred = isBlink ? lastPointerNorm : clampCursorJump(fallbackFilter._last, rawPred, 0.22);
+  const smoothed = isBlink ? lastPointerNorm : fallbackFilter.update(guardedPred.x, guardedPred.y, dt, smooth);
   const cls = fallbackClassifier.classify(smoothed.x, smoothed.y, sample.avgBlink || 0, now);
   workerLatencyMs = Number((performance.now() - t0).toFixed(2));
-  handleProcessedFrame(els, smoothed.x, smoothed.y, cls.state, fused.headWeightUsed, fused.autoTransitioned, sample, now);
+  handleProcessedFrame(els, smoothed.x, smoothed.y, cls.state, fused.headWeightUsed, fused.autoTransitioned, sample, now, false);
 }
 
 function initWorker(els) {
   if (!flags.useWorker || typeof Worker === "undefined") return;
   try {
-    worker = new Worker("./gaze_worker.js?v=9", { type: "module" });
+    worker = new Worker("./gaze_worker.js?v=10", { type: "module" });
     worker.onmessage = (event) => {
       const msg = event.data || {};
       if (msg.workerMs !== undefined) workerLatencyMs = msg.workerMs;
       if (msg.type === "processed" && latestSample) {
         if (!msg.facePresent) {
-          handleProcessedFrame(els, lastPointerNorm.x, lastPointerNorm.y, "BLINK", lastHeadWeightUsed, false, latestSample, performance.now());
+          handleProcessedFrame(els, lastPointerNorm.x, lastPointerNorm.y, "BLINK", lastHeadWeightUsed, false, latestSample, performance.now(), true);
           return;
         }
         handleProcessedFrame(
@@ -1128,6 +1165,7 @@ function initWorker(els) {
           msg.fused.autoTransitioned,
           latestSample,
           performance.now(),
+          Boolean(msg.lowConfidence),
         );
       } else if (msg.type === "calibrationFit") {
         applyCalibrationReport(els, msg.report, msg.profile);
@@ -1399,8 +1437,15 @@ export function initEyeControlUI() {
 
   els.btnPause?.addEventListener("click", () => {
     if (!enabled) return;
-    if (paused) { paused = false; trackingLostSince = null; showNotice(els, "Eye Control resumed."); }
-    else pauseAssistant(els, "Paused by user.");
+    if (paused) {
+      paused = false;
+      trackingLostSince = null;
+      fallbackFilter.reset(); dwell.reset(); blinkGuard.reset(); scrollInertia.reset();
+      worker?.postMessage({ type: "resetFilter" });
+      showNotice(els, "Eye Control resumed.");
+    } else {
+      pauseAssistant(els, "Paused by user.");
+    }
     updateButtons(els);
   });
 
@@ -1442,6 +1487,15 @@ export function initEyeControlUI() {
     logEcAction(`Spoke "${txt.slice(0, 32)}"`);
   });
   els.btnStartCamFromEc?.addEventListener("click", () => {
+    const stopBtn = $("btnStopLive");
+    const camRunning = Boolean(stopBtn && !stopBtn.disabled);
+    if (camRunning) {
+      stopBtn.click();
+      hidePointer(els);
+      if (enabled && trackMode !== "mouse") pauseAssistant(els, "Camera stopped — webcam released.");
+      else showNotice(els, "Camera stopped — webcam released.");
+      return;
+    }
     $("btnStartLive")?.click();
     showNotice(els, "Starting local webcam & 478-landmark tracker...");
   });
@@ -1472,8 +1526,13 @@ export function initEyeControlUI() {
       }
       if (enabled && !paused) pauseAssistant(els, "Emergency pause triggered via Escape.");
     } else if (e.code === "Space" && !inInput && enabled && paused && !calibrating) {
-      e.preventDefault(); paused = false; trackingLostSince = null;
-      showNotice(els, "Eye Control resumed via Space."); updateButtons(els);
+      e.preventDefault();
+      paused = false;
+      trackingLostSince = null;
+      fallbackFilter.reset(); dwell.reset(); blinkGuard.reset(); scrollInertia.reset();
+      worker?.postMessage({ type: "resetFilter" });
+      showNotice(els, "Eye Control resumed via Space.");
+      updateButtons(els);
     } else if (e.altKey && e.key >= "1" && e.key <= "6") {
       const idx = parseInt(e.key, 10) - 1;
       const btns = document.querySelectorAll(".ec-phrase-btn");
@@ -1485,7 +1544,18 @@ export function initEyeControlUI() {
     onTick(sample) { feedGazeTick(els, sample); },
     onStatus(state, label) {
       if (els.camStatusBadge) setPill(els.camStatusBadge, state, `CAM: ${label}`);
-      if (state === "err") showNotice(els, `Camera error: ${label}. Check permissions or use Mouse Test Mode.`);
+      if (els.btnStartCamFromEc) {
+        const active = state === "live" || state === "busy";
+        els.btnStartCamFromEc.textContent = active ? "Stop Camera" : "Start Camera";
+      }
+      if (state === "" && label === "IDLE") {
+        trackingLostSince = null;
+        if (trackMode !== "mouse") hidePointer(els);
+      }
+      if (state === "err") {
+        hidePointer(els);
+        showNotice(els, `Camera error: ${label}. Check permissions or use Mouse Test Mode.`);
+      }
     },
   };
 

@@ -6,14 +6,16 @@
 import {
   GazeCalibrator,
   GazeStateClassifier,
+  MIN_TRACK_CONFIDENCE,
   OneEuroFilter2D,
+  clampCursorJump,
   fuseGazeFeatures,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=9";
+} from "./gaze_control.js?v=10";
 
 const calibrator = new GazeCalibrator();
-const filter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.003 });
+const filter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.004 });
 const classifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 2.8 });
 
 const BASELINE_WARMUP = 8;
@@ -36,13 +38,35 @@ self.onmessage = (event) => {
           self.postMessage({
             type: "processed",
             facePresent: false,
+            lowConfidence: true,
             workerMs: Number((performance.now() - t0).toFixed(2)),
           });
           return;
         }
 
         const fused = fuseGazeFeatures(sample, mode);
-        if (!baseline.set && (sample.avgBlink || 0) < 0.38) {
+        const bothEyesLost = sample.perEyeLock && !sample.perEyeLock.left && !sample.perEyeLock.right;
+        const confLow = Number.isFinite(sample.confidence) && sample.confidence < MIN_TRACK_CONFIDENCE;
+        const isBlink = (sample.avgBlink || 0) >= 0.38;
+
+        if (bothEyesLost || confLow) {
+          const frozen = filter._last || { x: 0.5, y: 0.5 };
+          self.postMessage({
+            type: "processed",
+            facePresent: true,
+            lowConfidence: true,
+            fused,
+            rawPred: frozen,
+            smoothed: frozen,
+            gazeState: isBlink ? "BLINK" : "FIXATION",
+            velocity: 0,
+            calibrated: calibrator.isCalibrated(),
+            workerMs: Number((performance.now() - t0).toFixed(2)),
+          });
+          return;
+        }
+
+        if (!baseline.set && !isBlink) {
           baselineSamples.push({ x: fused.x, y: fused.y });
           if (baselineSamples.length >= BASELINE_WARMUP) {
             const sumX = baselineSamples.reduce((a, p) => a + p.x, 0);
@@ -63,17 +87,22 @@ self.onmessage = (event) => {
           uncalibratedGain: gain,
         });
 
+        // Prevent single-frame landmark glitches from teleporting the cursor
+        const guardedPred = isBlink
+          ? (filter._last || rawPred)
+          : clampCursorJump(filter._last, rawPred, 0.22);
+
         // Smooth BEFORE velocity classification so normal 24fps webcam noise
         // does not falsely classify steady fixation as SACCADE and block dwell clicks.
-        const isBlink = (sample.avgBlink || 0) >= 0.38;
-        const smoothed = isBlink ? (filter._last || rawPred) : filter.update(rawPred.x, rawPred.y, dt, smooth);
+        const smoothed = isBlink ? (filter._last || guardedPred) : filter.update(guardedPred.x, guardedPred.y, dt, smooth);
         const stateInfo = classifier.classify(smoothed.x, smoothed.y, sample.avgBlink || 0, nowMs);
 
         self.postMessage({
           type: "processed",
           facePresent: true,
+          lowConfidence: false,
           fused,
-          rawPred,
+          rawPred: guardedPred,
           smoothed,
           gazeState: stateInfo.state,
           velocity: stateInfo.velocity,

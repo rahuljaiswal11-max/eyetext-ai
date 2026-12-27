@@ -7,7 +7,9 @@ import {
   DwellController,
   GazeCalibrator,
   GazeStateClassifier,
+  MIN_TRACK_CONFIDENCE,
   OneEuroFilter2D,
+  clampCursorJump,
   clampPointer,
   detectScrollZone,
   findMagneticTarget,
@@ -196,4 +198,33 @@ test("findMagneticTarget prefers direct hits, snaps nearby gaze, and ignores far
 
   const miss = findMagneticTarget(400, 400, rects, 26);
   assert.equal(miss, null);
+});
+
+test("fuseGazeFeatures maps left, right, up, down, and diagonal gaze + head pose consistently", () => {
+  const left = fuseGazeFeatures({ gazeX: 0.25, gazeY: 0.5, blendGazeX: 0.25, blendGazeY: 0.5, yawDeg: 6, pitchDeg: 0, mirrored: true }, "hybrid");
+  assert.ok(left.x < 0.42, `expected left x < 0.42, got ${left.x}`);
+
+  const right = fuseGazeFeatures({ gazeX: 0.75, gazeY: 0.5, blendGazeX: 0.75, blendGazeY: 0.5, yawDeg: -6, pitchDeg: 0, mirrored: true }, "hybrid");
+  assert.ok(right.x > 0.58, `expected right x > 0.58, got ${right.x}`);
+
+  // In MediaPipe right-handed canonical face space, tilting head UP gives negative pitchDeg
+  const up = fuseGazeFeatures({ gazeX: 0.5, gazeY: 0.30, blendGazeX: 0.5, blendGazeY: 0.30, yawDeg: 0, pitchDeg: -6, mirrored: true }, "hybrid");
+  assert.ok(up.y < 0.40, `expected up y < 0.40, got ${up.y}`);
+
+  const down = fuseGazeFeatures({ gazeX: 0.5, gazeY: 0.70, blendGazeX: 0.5, blendGazeY: 0.70, yawDeg: 0, pitchDeg: 6, mirrored: true }, "hybrid");
+  assert.ok(down.y > 0.60, `expected down y > 0.60, got ${down.y}`);
+
+  const diagUpRight = fuseGazeFeatures({ gazeX: 0.75, gazeY: 0.30, blendGazeX: 0.75, blendGazeY: 0.30, yawDeg: -5, pitchDeg: -5, mirrored: true }, "hybrid");
+  assert.ok(diagUpRight.x > 0.58 && diagUpRight.y < 0.40, `expected diag up-right, got (${diagUpRight.x}, ${diagUpRight.y})`);
+});
+
+test("clampCursorJump prevents sudden single-frame teleport jumps and preserves smooth moves", () => {
+  assert.equal(MIN_TRACK_CONFIDENCE, 0.45);
+  const smooth = clampCursorJump({ x: 0.5, y: 0.5 }, { x: 0.55, y: 0.52 }, 0.22);
+  assert.equal(smooth.x, 0.55);
+  assert.equal(smooth.y, 0.52);
+
+  const clamped = clampCursorJump({ x: 0.2, y: 0.2 }, { x: 0.9, y: 0.9 }, 0.22);
+  const stepDist = Math.hypot(clamped.x - 0.2, clamped.y - 0.2);
+  assert.ok(Math.abs(stepDist - 0.22) < 1e-6, `expected clamped step 0.22, got ${stepDist}`);
 });
