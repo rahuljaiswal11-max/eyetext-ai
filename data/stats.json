@@ -1,0 +1,97 @@
+{
+  "repo": "eyetext-ai",
+  "total_files": 48,
+  "total_lines": 13175,
+  "total_bytes": 514888,
+  "languages": [
+    {
+      "name": "JavaScript",
+      "bytes": 208809,
+      "lines": 5319,
+      "pct": 40.55
+    },
+    {
+      "name": "Python",
+      "bytes": 206780,
+      "lines": 5460,
+      "pct": 40.16
+    },
+    {
+      "name": "HTML",
+      "bytes": 43768,
+      "lines": 707,
+      "pct": 8.5
+    },
+    {
+      "name": "CSS",
+      "bytes": 43483,
+      "lines": 1360,
+      "pct": 8.45
+    },
+    {
+      "name": "Kotlin",
+      "bytes": 10795,
+      "lines": 288,
+      "pct": 2.1
+    },
+    {
+      "name": "PowerShell",
+      "bytes": 662,
+      "lines": 19,
+      "pct": 0.13
+    },
+    {
+      "name": "Batchfile",
+      "bytes": 591,
+      "lines": 22,
+      "pct": 0.11
+    }
+  ],
+  "modules": [
+    {
+      "name": "web",
+      "files": 14,
+      "lines": 7386,
+      "bytes": 296060
+    },
+    {
+      "name": "src",
+      "files": 13,
+      "lines": 2918,
+      "bytes": 110237
+    },
+    {
+      "name": "desktop_eye_control",
+      "files": 8,
+      "lines": 1475,
+      "bytes": 52441
+    },
+    {
+      "name": "scripts",
+      "files": 6,
+      "lines": 608,
+      "bytes": 25367
+    },
+    {
+      "name": "tests",
+      "files": 5,
+      "lines": 500,
+      "bytes": 19988
+    },
+    {
+      "name": "android",
+      "files": 2,
+      "lines": 288,
+      "bytes": 10795
+    }
+  ],
+  "benchmark": {
+    "total_cases": 7,
+    "positive_cases": 6,
+    "negative_control_cases": 1,
+    "exact_match_rate": 1.0,
+    "avg_cer": 0.0,
+    "false_positive_rate": 0.0,
+    "avg_latency_ms": 1326.7
+  }
+}
