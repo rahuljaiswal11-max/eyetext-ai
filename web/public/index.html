@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Face &amp; Corneal Vision Studio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230f172a' stroke='%23ff1744' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ff1744'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 <body>
   <div class="shell">
@@ -497,12 +497,12 @@
         </div>
       </div>
     </section>
-    <!-- NEW TAB: CONSENT-BASED EYE CONTROL ASSISTANT (BROWSER MVP) -->
-    <section id="tab-eyecontrol" class="tab-pane" role="tabpanel" aria-label="Eye Control Assistant">
+    <!-- TAB: PURE EYE-CONTROLLED WEBSITE CURSOR (CONSENT-BASED, REAL WEBCAM ONLY) -->
+    <section id="tab-eyecontrol" class="tab-pane" role="tabpanel" aria-label="Eye Control Cursor">
       <div class="consent-banner">
         <label class="consent-label">
           <input type="checkbox" id="ecConsent" />
-          <span>Opt-In Eye Control Consent: I enable local-only gaze pointer control for my own computer inside this browser tab. No video is stored, no identity is tracked, and eye reflections are never read in this mode.</span>
+          <span>Opt-In Eye Control Consent: I enable local-only eye cursor control for my own computer inside this website viewport. No video is stored, no identity is tracked, and eye reflections are never read in this mode.</span>
         </label>
         <div class="btn-row">
           <span id="ecCamStatus" class="status-pill"><span class="status-dot"></span><span>CAM: IDLE</span></span>
@@ -510,11 +510,11 @@
         </div>
       </div>
 
-      <!-- Guided 3-Step Setup Bar (clickable!) -->
-      <div class="ec-steps-bar" aria-label="Eye Control Setup Steps">
+      <!-- Guided 3-Step Setup Bar -->
+      <div class="ec-steps-bar" aria-label="Eye Cursor Setup Steps">
         <button type="button" class="ec-step-pill active" id="ecStep1"><span>1</span> Tick Consent Above</button>
         <button type="button" class="ec-step-pill" id="ecStep2"><span>2</span> Start Camera</button>
-        <button type="button" class="ec-step-pill" id="ecStep3"><span>3</span> Calibrate (6/9/13-pt TPS)</button>
+        <button type="button" class="ec-step-pill" id="ecStep3"><span>3</span> 9-Point Calibration</button>
       </div>
 
       <!-- Explicit Accuracy Gate Banner (shown when mean residual > 14% screen) -->
@@ -529,17 +529,16 @@
         </div>
       </div>
 
-      <!-- Live Visualizers Row: Camera Mini-Preview + Gaze Coordinate Map & Residual Heatmap -->
+      <!-- Live Visualizers Row: Real Camera Preview + Real Gaze Coordinate Map -->
       <div class="ec-viz-grid">
         <div class="card ec-viz-card">
           <div class="card-head">
-            <h2>Live Camera &amp; Iris Lock Preview</h2>
+            <h2>Live Camera &amp; Iris Preview</h2>
             <div class="btn-row">
-              <label class="chip" title="Zooms cleanly onto your face & eyes"><input type="checkbox" id="ecAutoZoom" checked /> Auto-Zoom</label>
+              <label class="chip" title="Zooms smoothly onto face and eyes"><input type="checkbox" id="ecAutoZoom" checked /> Auto-Zoom</label>
               <select id="ecTrackMode" class="table-select" aria-label="Eye tracking mode">
-                <option value="hybrid" selected>Hybrid (Head + Iris — Recommended)</option>
+                <option value="hybrid" selected>Hybrid (Head + Iris)</option>
                 <option value="iris">Iris Only (Auto-Hybrid Guard)</option>
-                <option value="mouse">Mouse Test (No Camera)</option>
               </select>
             </div>
           </div>
@@ -555,7 +554,7 @@
 
         <div class="card ec-viz-card">
           <div class="card-head">
-            <h2>Gaze Coordinate Map &amp; Residual Heatmap</h2>
+            <h2>Gaze Coordinate Map</h2>
             <span class="mode-badge sim" id="ecGazeCoord">50%, 50%</span>
           </div>
           <canvas id="ecGazeCanvas" width="480" height="250" class="ec-gaze-canvas"></canvas>
@@ -573,57 +572,26 @@
         <div>
           <div class="card">
             <div class="card-head">
-              <h2>Hands-Free Gaze Controls &amp; AAC Studio</h2>
+              <h2>Eye Cursor Control</h2>
               <div class="btn-row">
-                <button class="btn small accent" id="ecBtnStartCam">Start Camera</button>
-                <button class="btn small primary" id="ecBtnToggle" disabled>Enable Eye Control</button>
-                <button class="btn small" id="ecBtnPause" disabled>Pause (Esc)</button>
+                <button type="button" class="btn small accent" id="ecBtnStartCam">Start Camera</button>
+                <button type="button" class="btn small" id="ecBtnStopCam" disabled>Stop Camera</button>
+                <button type="button" class="btn small primary" id="ecBtnToggle" disabled>Enable Eye Cursor</button>
+                <button type="button" class="btn small" id="ecBtnPause" disabled>Pause (Esc)</button>
               </div>
             </div>
 
-            <div class="ec-action-grid">
-              <button type="button" class="ec-action" id="ecBtnScrollUp" data-ec-target="scroll-up">⬆ Scroll Up</button>
-              <button type="button" class="ec-action" id="ecBtnScrollDown" data-ec-target="scroll-down">⬇ Scroll Down</button>
-              <button type="button" class="ec-action" id="ecBtnSpeak" data-ec-target="speak">🔊 Speak Message</button>
-              <button type="button" class="ec-action destructive" id="ecBtnClearText" data-ec-target="clear-text">🗑 Clear (Hold)</button>
+            <div class="bio-grid">
+              <div class="bio-box"><div class="lbl">Calibration</div><div class="val" id="ecCalQuality">Uncalibrated</div></div>
+              <div class="bio-box"><div class="lbl">Mean Error</div><div class="val" id="ecCalError">—</div></div>
+              <div class="bio-box"><div class="lbl">Track Conf</div><div class="val" id="ecTrackConf">0%</div></div>
+              <div class="bio-box"><div class="lbl">FPS / Lat</div><div class="val"><span id="ecFps">0</span> / <span id="ecLatency">0 ms</span></div></div>
             </div>
 
-            <div class="ec-practice-row">
-              <button type="button" class="ec-target-pad" data-ec-target="pad-1">Target A</button>
-              <button type="button" class="ec-target-pad" data-ec-target="pad-2">Target B</button>
-              <button type="button" class="ec-target-pad" data-ec-target="pad-3">Target C</button>
-              <button type="button" class="ec-target-pad" data-ec-target="pad-4">Target D</button>
-            </div>
+            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite" style="margin-top:12px;">Step 1: Tick the Consent checkbox above to unlock camera tracking, 9-point calibration, and the full-website eye cursor.</div>
 
-            <!-- Customizable Quick-Phrase Banks -->
-            <div class="ec-bank-head">
-              <span class="chart-title" style="margin:0;">AAC Quick-Phrase Banks (Alt+1..6 or Dwell)</span>
-              <div id="ecBankTabs" class="ec-bank-tabs"></div>
-            </div>
-            <div id="ecPhraseGrid" class="ec-phrase-row"></div>
-            <div class="ec-custom-add">
-              <input type="text" id="ecCustomPhraseInput" placeholder="Add a custom phrase to your personal bank..." aria-label="New custom AAC phrase" />
-              <button type="button" class="btn small primary" id="ecBtnAddPhrase">+ Add Phrase</button>
-            </div>
-
-            <!-- Next-Word / Completion Prediction Bar -->
-            <div class="chart-title" style="margin-top:8px;">Next-Word Prediction (Local)</div>
-            <div id="ecPredictRow" class="ec-predict-row"></div>
-
-            <div class="ec-msg-head">
-              <label class="ctrl" for="ecTextOut" style="margin:0;">Typed Message (Dwell or Click Keys Below)</label>
-              <div class="btn-row">
-                <button type="button" class="btn small" id="ecBtnCopy" data-ec-target="copy-msg">📋 Copy</button>
-                <button type="button" class="btn small" id="ecBtnUndo" disabled>↩ Undo</button>
-                <button type="button" class="btn small" id="ecBtnRedo" disabled>↪ Redo</button>
-              </div>
-            </div>
-            <textarea id="ecTextOut" class="ec-text-area" placeholder="Look at keys, predictions, or AAC quick phrases to communicate hands-free..."></textarea>
-
-            <div id="ecKeyboard" class="ec-keyboard" aria-label="Accessible on-screen keyboard"></div>
-            <div id="ecNotice" class="ec-notice" role="status" aria-live="polite">Step 1: Tick the Consent box above (or pick Mouse Test Mode) to unlock calibration and dwell-click.</div>
-            <div class="event-log" id="ecActionLog" style="margin-top:8px;max-height:92px;">
-              <div class="ec-log-empty" style="color:var(--dim);">Hands-free actions, drift fixes &amp; spoken phrases will appear here.</div>
+            <div class="privacy-note" style="margin-top:10px;">
+              <strong>Browser Security Limitation:</strong> Web browsers cannot control the native Windows/OS mouse cursor outside this tab. This module drives a real interactive eye cursor across the <strong>entire website viewport</strong> (tabs, buttons, links, and controls). Normal mouse and keyboard remain fully active. For native Windows desktop cursor control, use a separate local companion app (<code>desktop_eye_control/</code>).
             </div>
           </div>
         </div>
@@ -631,69 +599,32 @@
         <div>
           <div class="card">
             <div class="card-head">
-              <h2>Calibration &amp; Quality</h2>
-              <select id="ecMapType" class="table-select" aria-label="Calibration mapping model">
-                <option value="tps" selected>Thin-Plate Spline (TPS)</option>
-                <option value="poly">Polynomial (deg-2)</option>
-                <option value="bilinear">Bilinear Ridge</option>
-              </select>
-            </div>
-            <div class="btn-row" style="margin-bottom:8px;">
-              <button class="btn small primary" id="ecBtnCal6" disabled>6-Point</button>
-              <button class="btn small accent" id="ecBtnCal9" disabled>9-Point</button>
-              <button class="btn small" id="ecBtnCal13" disabled>13-Point</button>
-              <button class="btn small" id="ecBtnRecenter" disabled title="Weighted residual drift correction">Quick Center</button>
-            </div>
-            <div class="btn-row" style="margin-bottom:10px;">
-              <button class="btn small" id="ecBtnExportCal" disabled>Export JSON</button>
-              <label class="btn small file-btn">Import JSON<input id="ecImportCal" type="file" accept="application/json" /></label>
-              <button class="btn small" id="ecBtnResetCal" disabled>Reset</button>
-            </div>
-            <div class="bio-grid">
-              <div class="bio-box"><div class="lbl">Calibration</div><div class="val" id="ecCalQuality">Uncalibrated</div></div>
-              <div class="bio-box"><div class="lbl">Mean Error</div><div class="val" id="ecCalError">—</div></div>
-              <div class="bio-box"><div class="lbl">Model</div><div class="val" id="ecCalModel" style="font-size:12px;">—</div></div>
-              <div class="bio-box"><div class="lbl">Track Conf</div><div class="val" id="ecTrackConf">0%</div></div>
-              <div class="bio-box"><div class="lbl">FPS / Lat</div><div class="val"><span id="ecFps">0</span> / <span id="ecLatency">0 ms</span></div></div>
-              <div class="bio-box highlight"><div class="lbl">Dwell Hits</div><div class="val" id="ecHits">0</div></div>
+              <h2>Calibration &amp; Cursor Settings</h2>
+              <span class="mode-badge sim" id="ecCalModel">9-pt TPS</span>
             </div>
 
-            <div style="margin-top:10px;">
-              <div class="chart-title">Tracking Confidence &amp; Eye Openness (%)</div>
-              <div id="ecSparkEchart" class="echart-box" style="height:115px;"></div>
+            <div class="btn-row" style="margin-bottom:12px;">
+              <button type="button" class="btn small primary" id="ecBtnCal9" disabled>9-Point Calibration</button>
+              <button type="button" class="btn small" id="ecBtnResetCal" disabled>Reset Calibration</button>
             </div>
 
-            <label class="ctrl" for="ecSens">Pointer Sensitivity: <strong id="ecValSens">1.2×</strong></label>
+            <label class="ctrl" for="ecSens">Cursor Sensitivity: <strong id="ecValSens">1.2×</strong></label>
             <input id="ecSens" type="range" min="0.5" max="2.2" step="0.1" value="1.2" />
 
-            <label class="ctrl" for="ecSmooth">One-Euro Smoothing: <strong id="ecValSmooth">0.55</strong></label>
-            <input id="ecSmooth" type="range" min="0.1" max="0.95" step="0.05" value="0.55" />
+            <label class="ctrl" for="ecSmooth">Adaptive Smoothing (EMA + One-Euro): <strong id="ecValSmooth">0.50</strong></label>
+            <input id="ecSmooth" type="range" min="0.1" max="0.9" step="0.05" value="0.50" />
 
-            <label class="ctrl" for="ecDwell">Dwell-to-Click Duration: <strong id="ecValDwell">1000 ms</strong></label>
+            <label class="ctrl" for="ecAccel">Cursor Acceleration: <strong id="ecValAccel">1.15</strong></label>
+            <input id="ecAccel" type="range" min="0.7" max="1.8" step="0.05" value="1.15" />
+
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;">
+              <input id="ecDwellEnable" type="checkbox" /> Enable Dwell-Click (optional)
+            </label>
+
+            <label class="ctrl" for="ecDwell">Dwell-Click Duration: <strong id="ecValDwell">1000 ms</strong></label>
             <input id="ecDwell" type="range" min="400" max="2500" step="100" value="1000" />
 
-            <label class="ctrl" style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;">
-              <input id="ecMagnetic" type="checkbox" checked /> Magnetic Eye Snap (26px edge assist)
-            </label>
-            <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input id="ecBlinkClick" type="checkbox" /> Optional Blink-Click (260–950 ms guard)
-            </label>
-            <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input id="ecScrollZones" type="checkbox" /> Edge Scroll Zones (with Inertia)
-            </label>
-
-            <div class="ec-speech-box">
-              <div class="chart-title">Web Speech Voice Settings</div>
-              <select id="ecVoiceSel" class="table-select" style="width:100% !important;" aria-label="Speech synthesis voice">
-                <option value="">System Default Voice</option>
-              </select>
-              <label class="ctrl" for="ecSpeechRate">Rate: <strong id="ecValRate">1.0×</strong></label>
-              <input id="ecSpeechRate" type="range" min="0.6" max="1.6" step="0.1" value="1.0" />
-              <label class="ctrl" for="ecSpeechPitch">Pitch: <strong id="ecValPitch">1.0</strong></label>
-              <input id="ecSpeechPitch" type="range" min="0.6" max="1.6" step="0.1" value="1.0" />
-            </div>
-
-            <div class="privacy-note">Local-only: zero video stored, anonymized numeric profiles only. <strong>Escape</strong> = emergency pause, <strong>Space</strong> = resume, <strong>Alt+1..6</strong> = quick phrases.</div>
+            <div class="privacy-note">Local-only processing: zero video saved, session calibration only. <strong>Escape</strong> = immediate pause, <strong>Space</strong> = resume.</div>
           </div>
         </div>
       </div>
@@ -768,23 +699,8 @@
     </div>
   </div>
 
-  <!-- Edge Scroll Zone Visual Guides (shown when Edge Scroll Zones is enabled) -->
-  <div id="ecScrollTopGuide" class="ec-scroll-guide top" aria-hidden="true">▲ LOOK UP TO SCROLL</div>
-  <div id="ecScrollBotGuide" class="ec-scroll-guide bot" aria-hidden="true">▼ LOOK DOWN TO SCROLL</div>
-
-  <!-- Floating Hands-Free Eye-Control Dock (always reachable while LIVE) -->
-  <div id="ecMiniDock" class="ec-mini-dock" role="toolbar" aria-label="Floating eye control dock">
-    <button type="button" class="ec-dock-btn" id="ecDockTop" data-ec-target="dock-top">⤒ Top</button>
-    <button type="button" class="ec-dock-btn" id="ecDockUp" data-ec-target="dock-up">⬆ Up</button>
-    <button type="button" class="ec-dock-btn" id="ecDockDown" data-ec-target="dock-down">⬇ Down</button>
-    <button type="button" class="ec-dock-btn" id="ecDockSpeak" data-ec-target="dock-speak">🔊 Speak</button>
-    <button type="button" class="ec-dock-btn" id="ecDockCenter" data-ec-target="dock-center">🎯 Center</button>
-    <button type="button" class="ec-dock-btn dock-pause" id="ecDockPause" data-ec-target="dock-pause">⏸ Pause</button>
-    <span class="ec-dock-hits" id="ecDockHits">0 hits</span>
-  </div>
-
-  <script type="module" src="/app.js?v=10"></script>
-  <script type="module" src="/tracker.js?v=10"></script>
-  <script type="module" src="/eye_control_ui.js?v=10"></script>
+  <script type="module" src="/app.js?v=11"></script>
+  <script type="module" src="/tracker.js?v=11"></script>
+  <script type="module" src="/eye_control_ui.js?v=11"></script>
 </body>
 </html>

@@ -32,7 +32,7 @@ test("Consent-first defaults: checkboxes unchecked and Auto-Capture OFF", () => 
   assert.match(html, /<input[^>]*id="reflConsent"[^>]*>/);
   assert.doesNotMatch(html, /<input[^>]*id="reflConsent"[^>]*checked/);
   assert.doesNotMatch(html, /<input[^>]*id="optAutoCap"[^>]*checked/);
-  assert.doesNotMatch(html, /<input[^>]*id="ecBlinkClick"[^>]*checked/);
+  assert.doesNotMatch(html, /<input[^>]*id="ecDwellEnable"[^>]*checked/);
 });
 
 test("Transparency notice distinguishes synthetic benchmarks from real-world accuracy", () => {
@@ -42,12 +42,12 @@ test("Transparency notice distinguishes synthetic benchmarks from real-world acc
 });
 
 test("All referenced local JS, CSS, and media assets exist", () => {
-  for (const rel of ["styles.css", "cv_math.js", "gaze_control.js", "gaze_worker.js", "aac_module.js", "charts.js", "app.js", "tracker.js", "eye_control_ui.js"]) {
+  for (const rel of ["styles.css", "cv_math.js", "gaze_control.js", "gaze_worker.js", "charts.js", "app.js", "tracker.js", "eye_control_ui.js"]) {
     assert.ok(fs.existsSync(path.join(publicDir, rel)), `Missing public asset: ${rel}`);
   }
 });
 
-test("Eye Control visualizers, mode selector, and ECharts containers are wired", () => {
+test("Simplified pure Eye Control cursor controls are wired and removed clutter is absent", () => {
   for (const id of [
     "telemetryEchart",
     "bioRadarEchart",
@@ -57,43 +57,62 @@ test("Eye Control visualizers, mode selector, and ECharts containers are wired",
     "benchScatterEchart",
     "indSearch",
     "indFilter",
+    "ecConsent",
     "ecTrackMode",
+    "ecAutoZoom",
     "ecCamPreview",
     "ecGazeCanvas",
-    "ecSparkEchart",
+    "ecBtnStartCam",
+    "ecBtnStopCam",
+    "ecBtnToggle",
+    "ecBtnPause",
+    "ecBtnCal9",
+    "ecBtnResetCal",
     "ecCalDotWrap",
     "ecCalDotRing",
-    "ecHits",
-    "ecStep1",
-    "ecStep2",
-    "ecStep3",
-    "ecAutoZoom",
-    "ecBtnRecenter",
-    "ecActionLog",
     "ecGateBanner",
-    "ecBtnCal6",
-    "ecBtnCal9",
-    "ecBtnCal13",
-    "ecMapType",
-    "ecBtnExportCal",
-    "ecImportCal",
+    "ecSens",
+    "ecSmooth",
+    "ecAccel",
+    "ecDwellEnable",
+    "ecDwell",
     "ecEyeLock",
     "ecIpdDist",
     "ecGazeState",
-    "ecBankTabs",
+    "ecStep1",
+    "ecStep2",
+    "ecStep3",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing element #${id}`);
+  }
+
+  // Ensure removed AAC / keyboard / simulated features are gone from Eye Control
+  for (const removed of [
+    "ecKeyboard",
+    "ecTextOut",
     "ecPhraseGrid",
+    "ecBankTabs",
     "ecPredictRow",
+    "ecCustomPhraseInput",
+    "ecBtnAddPhrase",
+    "ecBtnSpeak",
+    "ecBtnCopy",
     "ecBtnUndo",
     "ecBtnRedo",
-    "ecBtnCopy",
-    "ecMagnetic",
+    "ecBtnScrollUp",
+    "ecBtnScrollDown",
+    "ecBtnClearText",
     "ecMiniDock",
-    "ecDockHits",
     "ecScrollTopGuide",
     "ecScrollBotGuide",
     "ecVoiceSel",
+    "ecBtnCal6",
+    "ecBtnCal13",
+    "ecSparkEchart",
+    'value="mouse"',
+    "Target A",
   ]) {
-    assert.ok(html.includes(`id="${id}"`), `Missing element #${id}`);
+    assert.ok(!html.includes(removed), `Removed feature still present in index.html: ${removed}`);
   }
   assert.ok(!html.includes("Quallty"), "Found typo 'Quallty'");
 });

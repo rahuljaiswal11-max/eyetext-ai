@@ -1,27 +1,31 @@
-// Dedicated Off-Main-Thread ES-Module Web Worker for EyeText Gaze Pipeline
-// Runs Hybrid Gaze Fusion, One-Euro Temporal Filtering, Blink/Saccade/Fixation
-// Classification, MAD Outlier Rejection, TPS/Polynomial Calibration, and Drift
-// Compensation off the UI thread so charts and DOM rendering never block tracking.
+// Dedicated Off-Main-Thread ES-Module Web Worker for Pure Eye-Controlled Website Cursor
+// Runs Hybrid Gaze Fusion, Low-Confidence Freeze, Jump Clamping, Non-Linear Acceleration,
+// One-Euro Adaptive Filtering + Light EMA Smoothing, Fixation/Saccade/Blink Classification,
+// MAD Outlier Rejection, and 9-Point Thin-Plate-Spline (TPS) Calibration.
 
 import {
+  AdaptiveGazeSmoother,
   GazeCalibrator,
   GazeStateClassifier,
   MIN_TRACK_CONFIDENCE,
   OneEuroFilter2D,
+  applyGazeAcceleration,
   clampCursorJump,
   fuseGazeFeatures,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=10";
+} from "./gaze_control.js?v=11";
 
 const calibrator = new GazeCalibrator();
-const filter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.004 });
+const oneEuro = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.004 });
+const emaPolish = new AdaptiveGazeSmoother({ minAlpha: 0.34, maxAlpha: 0.88, speedScale: 7.5, deadZone: 0.003 });
 const classifier = new GazeStateClassifier({ blinkThreshold: 0.38, saccadeVelThreshold: 2.8 });
 
 const BASELINE_WARMUP = 8;
 let baselineSamples = [];
 let baseline = { x: 0.5, y: 0.5, set: false };
 let lastFrameMs = 0;
+let lastOutput = null;
 
 self.onmessage = (event) => {
   const msg = event.data || {};
@@ -30,7 +34,7 @@ self.onmessage = (event) => {
   try {
     switch (msg.type) {
       case "process": {
-        const { sample, mode, sens, smooth, nowMs } = msg;
+        const { sample, mode, sens, smooth, accel, nowMs } = msg;
         const dt = lastFrameMs > 0 ? Math.max(0.008, Math.min(0.15, (nowMs - lastFrameMs) / 1000)) : 1 / 30;
         lastFrameMs = nowMs;
 
@@ -50,7 +54,7 @@ self.onmessage = (event) => {
         const isBlink = (sample.avgBlink || 0) >= 0.38;
 
         if (bothEyesLost || confLow) {
-          const frozen = filter._last || { x: 0.5, y: 0.5 };
+          const frozen = lastOutput || { x: 0.5, y: 0.5 };
           self.postMessage({
             type: "processed",
             facePresent: true,
@@ -73,7 +77,6 @@ self.onmessage = (event) => {
             const sumY = baselineSamples.reduce((a, p) => a + p.y, 0);
             baseline = { x: sumX / baselineSamples.length, y: sumY / baselineSamples.length, set: true };
           } else {
-            // Smooth rolling center while warming up so initial glance never locks cursor off-screen
             const sumX = baselineSamples.reduce((a, p) => a + p.x, 0);
             const sumY = baselineSamples.reduce((a, p) => a + p.y, 0);
             baseline = { x: sumX / baselineSamples.length, y: sumY / baselineSamples.length, set: false };
@@ -87,14 +90,24 @@ self.onmessage = (event) => {
           uncalibratedGain: gain,
         });
 
-        // Prevent single-frame landmark glitches from teleporting the cursor
-        const guardedPred = isBlink
-          ? (filter._last || rawPred)
-          : clampCursorJump(filter._last, rawPred, 0.22);
-
-        // Smooth BEFORE velocity classification so normal 24fps webcam noise
-        // does not falsely classify steady fixation as SACCADE and block dwell clicks.
-        const smoothed = isBlink ? (filter._last || guardedPred) : filter.update(guardedPred.x, guardedPred.y, dt, smooth);
+        // 4-stage ultra-smooth pipeline:
+        // 1) Clamp sudden single-frame jumps
+        // 2) Apply non-linear acceleration (precise center, effortless corners)
+        // 3) Velocity-adaptive One-Euro filter with micro-tremor dead-zone
+        // 4) Light adaptive EMA polish (smooth without sluggish lag)
+        let smoothed = lastOutput || rawPred;
+        let guardedPred = smoothed;
+        if (!isBlink) {
+          const accelFactor = Number.isFinite(accel) ? accel : 1.15;
+          const curved = {
+            x: applyGazeAcceleration(rawPred.x, 0.5, accelFactor),
+            y: applyGazeAcceleration(rawPred.y, 0.5, accelFactor),
+          };
+          guardedPred = clampCursorJump(lastOutput, curved, 0.22);
+          const euro = oneEuro.update(guardedPred.x, guardedPred.y, dt, smooth);
+          smoothed = emaPolish.update(euro.x, euro.y, smooth * 0.55);
+          lastOutput = smoothed;
+        }
         const stateInfo = classifier.classify(smoothed.x, smoothed.y, sample.avgBlink || 0, nowMs);
 
         self.postMessage({
@@ -121,23 +134,29 @@ self.onmessage = (event) => {
           if (calibrator.isCalibrated()) {
             drift = calibrator.applyDriftCorrection(fused.x, fused.y, 0.5, 0.5, 0.65);
           }
-          filter.reset();
+          oneEuro.reset();
+          emaPolish.reset();
+          lastOutput = null;
           self.postMessage({ type: "baselineUpdated", baseline, drift });
         }
         return;
       }
 
       case "resetFilter": {
-        filter.reset();
+        oneEuro.reset();
+        emaPolish.reset();
         classifier.reset();
+        lastOutput = null;
         return;
       }
 
       case "resetCalibration": {
         calibrator.reset();
         baselineSamples = [];
-        baseline.set = false;
-        filter.reset();
+        baseline = { x: 0.5, y: 0.5, set: false };
+        oneEuro.reset();
+        emaPolish.reset();
+        lastOutput = null;
         self.postMessage({ type: "calibrationReset" });
         return;
       }
@@ -156,8 +175,11 @@ self.onmessage = (event) => {
             item.targetY,
           );
         }
-        const report = calibrator.fit({ mappingType });
+        const report = calibrator.fit({ mappingType: mappingType || "tps" });
         report.outliersRejected = totalRejected;
+        oneEuro.reset();
+        emaPolish.reset();
+        lastOutput = null;
         self.postMessage({
           type: "calibrationFit",
           report,
@@ -169,6 +191,9 @@ self.onmessage = (event) => {
 
       case "importProfile": {
         const profile = calibrator.importProfile(msg.profile);
+        oneEuro.reset();
+        emaPolish.reset();
+        lastOutput = null;
         self.postMessage({ type: "profileImported", profile });
         return;
       }

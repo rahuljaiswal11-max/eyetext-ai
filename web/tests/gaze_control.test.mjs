@@ -9,6 +9,7 @@ import {
   GazeStateClassifier,
   MIN_TRACK_CONFIDENCE,
   OneEuroFilter2D,
+  applyGazeAcceleration,
   clampCursorJump,
   clampPointer,
   detectScrollZone,
@@ -227,4 +228,23 @@ test("clampCursorJump prevents sudden single-frame teleport jumps and preserves 
   const clamped = clampCursorJump({ x: 0.2, y: 0.2 }, { x: 0.9, y: 0.9 }, 0.22);
   const stepDist = Math.hypot(clamped.x - 0.2, clamped.y - 0.2);
   assert.ok(Math.abs(stepDist - 0.22) < 1e-6, `expected clamped step 0.22, got ${stepDist}`);
+});
+
+test("applyGazeAcceleration steadies center, preserves corners, and 4-stage smoothing holds fixed point", () => {
+  assert.equal(applyGazeAcceleration(0.5, 0.5, 1.25), 0.5);
+  assert.equal(applyGazeAcceleration(0, 0.5, 1.25), 0);
+  assert.equal(applyGazeAcceleration(1, 0.5, 1.25), 1);
+  // Subtle damping near center when accel > 1
+  const linear = applyGazeAcceleration(0.6, 0.5, 1.0);
+  const damped = applyGazeAcceleration(0.6, 0.5, 1.25);
+  assert.ok(Math.abs(damped - 0.5) < Math.abs(linear - 0.5));
+
+  // Fixed-point stability under micro-jitter
+  const f = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.004 });
+  let last = f.update(0.5, 0.5, 1 / 30, 0.5);
+  for (let i = 0; i < 20; i++) {
+    const jitter = (i % 2 === 0 ? 1 : -1) * 0.003;
+    last = f.update(0.5 + jitter, 0.5 - jitter, 1 / 30, 0.5);
+  }
+  assert.ok(Math.hypot(last.x - 0.5, last.y - 0.5) < 0.005, `expected steady center, got (${last.x}, ${last.y})`);
 });

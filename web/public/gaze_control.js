@@ -767,3 +767,21 @@ export function clampCursorJump(prev, next, maxStepNorm = 0.22) {
     y: Math.max(0, Math.min(1, prev.y + dy * scale)),
   };
 }
+
+/**
+ * Apply subtle non-linear gaze acceleration around screen center (0.5).
+ * accel = 1.0 -> linear; accel > 1.0 -> steadier near center, faster toward corners.
+ * Always maps [0..1] -> [0..1] while preserving exact corners (0 and 1).
+ * @param {number} val
+ * @param {number} [center=0.5]
+ * @param {number} [accel=1.15]
+ * @returns {number}
+ */
+export function applyGazeAcceleration(val, center = 0.5, accel = 1.15) {
+  const v = Math.max(0, Math.min(1, Number.isFinite(val) ? val : center));
+  const exp = Math.max(0.65, Math.min(1.85, Number.isFinite(accel) ? accel : 1.0));
+  const d = (v - center) * 2; // [-1..1]
+  const mag = Math.min(1, Math.abs(d));
+  const curved = Math.sign(d) * Math.pow(mag, exp);
+  return Math.max(0, Math.min(1, center + curved * 0.5));
+}
