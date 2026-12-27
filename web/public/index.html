@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Face &amp; Corneal Vision Studio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230f172a' stroke='%23ff1744' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ff1744'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/styles.css?v=8" />
+  <link rel="stylesheet" href="/styles.css?v=9" />
 </head>
 <body>
   <div class="shell">
@@ -613,6 +613,7 @@
             <div class="ec-msg-head">
               <label class="ctrl" for="ecTextOut" style="margin:0;">Typed Message (Dwell or Click Keys Below)</label>
               <div class="btn-row">
+                <button type="button" class="btn small" id="ecBtnCopy" data-ec-target="copy-msg">📋 Copy</button>
                 <button type="button" class="btn small" id="ecBtnUndo" disabled>↩ Undo</button>
                 <button type="button" class="btn small" id="ecBtnRedo" disabled>↪ Redo</button>
               </div>
@@ -672,6 +673,9 @@
             <input id="ecDwell" type="range" min="400" max="2500" step="100" value="1000" />
 
             <label class="ctrl" style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;">
+              <input id="ecMagnetic" type="checkbox" checked /> Magnetic Eye Snap (26px edge assist)
+            </label>
+            <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
               <input id="ecBlinkClick" type="checkbox" /> Optional Blink-Click (260–950 ms guard)
             </label>
             <label class="ctrl" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -764,8 +768,23 @@
     </div>
   </div>
 
-  <script type="module" src="/app.js?v=8"></script>
-  <script type="module" src="/tracker.js?v=8"></script>
-  <script type="module" src="/eye_control_ui.js?v=8"></script>
+  <!-- Edge Scroll Zone Visual Guides (shown when Edge Scroll Zones is enabled) -->
+  <div id="ecScrollTopGuide" class="ec-scroll-guide top" aria-hidden="true">▲ LOOK UP TO SCROLL</div>
+  <div id="ecScrollBotGuide" class="ec-scroll-guide bot" aria-hidden="true">▼ LOOK DOWN TO SCROLL</div>
+
+  <!-- Floating Hands-Free Eye-Control Dock (always reachable while LIVE) -->
+  <div id="ecMiniDock" class="ec-mini-dock" role="toolbar" aria-label="Floating eye control dock">
+    <button type="button" class="ec-dock-btn" id="ecDockTop" data-ec-target="dock-top">⤒ Top</button>
+    <button type="button" class="ec-dock-btn" id="ecDockUp" data-ec-target="dock-up">⬆ Up</button>
+    <button type="button" class="ec-dock-btn" id="ecDockDown" data-ec-target="dock-down">⬇ Down</button>
+    <button type="button" class="ec-dock-btn" id="ecDockSpeak" data-ec-target="dock-speak">🔊 Speak</button>
+    <button type="button" class="ec-dock-btn" id="ecDockCenter" data-ec-target="dock-center">🎯 Center</button>
+    <button type="button" class="ec-dock-btn dock-pause" id="ecDockPause" data-ec-target="dock-pause">⏸ Pause</button>
+    <span class="ec-dock-hits" id="ecDockHits">0 hits</span>
+  </div>
+
+  <script type="module" src="/app.js?v=9"></script>
+  <script type="module" src="/tracker.js?v=9"></script>
+  <script type="module" src="/eye_control_ui.js?v=9"></script>
 </body>
 </html>

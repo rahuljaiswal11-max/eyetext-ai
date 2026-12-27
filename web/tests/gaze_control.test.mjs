@@ -10,6 +10,7 @@ import {
   OneEuroFilter2D,
   clampPointer,
   detectScrollZone,
+  findMagneticTarget,
   fuseGazeFeatures,
   getCalibrationTargets,
   rejectVectorOutliers,
@@ -176,4 +177,23 @@ test("BlinkClickGuard and legacy helpers remain intact", () => {
   assert.equal(g.update(0.1, 950).triggered, true);
   assert.equal(detectScrollZone(0.05), "up");
   assert.deepEqual(clampPointer(-10, 9999, 1280, 720), { x: 0, y: 719 });
+});
+
+test("findMagneticTarget prefers direct hits, snaps nearby gaze, and ignores far misses", () => {
+  const rects = [
+    { id: "key-H", left: 100, top: 100, right: 150, bottom: 150 },
+    { id: "key-J", left: 170, top: 100, right: 220, bottom: 150 },
+  ];
+  const direct = findMagneticTarget(120, 120, rects, 26);
+  assert.equal(direct.id, "key-H");
+  assert.equal(direct.snapped, false);
+  assert.equal(direct.dist, 0);
+
+  const snapped = findMagneticTarget(162, 125, rects, 26);
+  assert.equal(snapped.id, "key-J");
+  assert.equal(snapped.snapped, true);
+  assert.equal(snapped.dist, 8);
+
+  const miss = findMagneticTarget(400, 400, rects, 26);
+  assert.equal(miss, null);
 });

@@ -14,11 +14,12 @@ import {
   OneEuroFilter2D,
   clampPointer,
   detectScrollZone,
+  findMagneticTarget,
   fuseGazeFeatures,
   getCalibrationTargets,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=8";
+} from "./gaze_control.js?v=9";
 import {
   MessageHistory,
   ScrollInertia,
@@ -29,8 +30,8 @@ import {
   predictNextWords,
   saveLocalCalibrationProfile,
   savePhraseBanks,
-} from "./aac_module.js?v=8";
-import { renderEcSparkline } from "./charts.js?v=8";
+} from "./aac_module.js?v=9";
+import { renderEcSparkline } from "./charts.js?v=9";
 
 const flags = loadFeatureFlags();
 const calibrator = new GazeCalibrator(); // Main-thread mirror for instant drawing & fallback
@@ -167,6 +168,18 @@ function getElements() {
     camPreview: $("ecCamPreview"),
     gazeCanvas: $("ecGazeCanvas"),
     sparkEl: $("ecSparkEchart"),
+    chkMagnetic: $("ecMagnetic"),
+    btnCopy: $("ecBtnCopy"),
+    miniDock: $("ecMiniDock"),
+    dockHits: $("ecDockHits"),
+    dockTop: $("ecDockTop"),
+    dockUp: $("ecDockUp"),
+    dockDown: $("ecDockDown"),
+    dockSpeak: $("ecDockSpeak"),
+    dockCenter: $("ecDockCenter"),
+    dockPause: $("ecDockPause"),
+    scrollTopGuide: $("ecScrollTopGuide"),
+    scrollBotGuide: $("ecScrollBotGuide"),
   };
 }
 
@@ -193,12 +206,32 @@ function logEcAction(label) {
   while (logEl.children.length > 20) logEl.removeChild(logEl.lastChild);
 }
 
+function clearHoverHighlights() {
+  document.querySelectorAll(".ec-hover").forEach((n) => {
+    n.classList.remove("ec-hover");
+    n.style.removeProperty("--ec-dwell-pct");
+  });
+}
+
+function recordHit(els) {
+  hitCount++;
+  if (els.ecHits) els.ecHits.textContent = String(hitCount);
+  if (els.dockHits) els.dockHits.textContent = `${hitCount} hits`;
+}
+
+function updateDockAndGuides(els) {
+  const active = enabled && !paused && !calibrating;
+  if (els.miniDock) els.miniDock.classList.toggle("visible", active);
+  const showGuides = active && Boolean(els.chkScrollZones?.checked);
+  if (els.scrollTopGuide) els.scrollTopGuide.classList.toggle("visible", showGuides);
+  if (els.scrollBotGuide) els.scrollBotGuide.classList.toggle("visible", showGuides);
+}
+
 function hidePointer(els) {
   if (els.pointer) {
-    els.pointer.classList.remove("visible");
-    els.pointer.classList.remove("preview");
+    els.pointer.classList.remove("visible", "preview", "snapped");
   }
-  document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
+  clearHoverHighlights();
 }
 
 function updateAccuracyGateUI(els) {
@@ -264,6 +297,7 @@ function updateButtons(els) {
   updateAccuracyGateUI(els);
   syncOnboardingSteps(els);
   syncStatusBadge(els);
+  updateDockAndGuides(els);
 }
 
 function pauseAssistant(els, reason) {
@@ -272,6 +306,7 @@ function pauseAssistant(els, reason) {
   blinkGuard.reset();
   scrollInertia.reset();
   hidePointer(els);
+  updateDockAndGuides(els);
   showNotice(els, reason);
   updateButtons(els);
 }
@@ -760,20 +795,34 @@ function startCalibration(els, points) {
   showNotice(els, `${points}-point calibration started (${(els.mapTypeSel?.value || "tps").toUpperCase()}). Press Escape to cancel.`);
 }
 
-// ===== Pointer Interaction, Anti-Midas-Touch Dwell & Scroll Inertia =====
+const GAZE_TARGET_SELECTOR = [
+  "[data-ec-target]",
+  "button.ec-action",
+  ".ec-key",
+  ".ec-target-pad",
+  ".ec-phrase-btn",
+  ".ec-predict-chip",
+  "button.nav-btn",
+  "button.ec-bank-tab",
+  "button.ec-dock-btn",
+  "button#btnTheme",
+  "button#ecBtnCopy",
+  "button#ecBtnUndo",
+  "button#ecBtnRedo",
+  "button#ecBtnRecenter",
+  "button#ecBtnPause",
+  "button#ecConfirmYes",
+  "button#ecConfirmNo",
+  "button#ecCalCancel",
+].join(", ");
+
+// ===== Pointer Interaction, Magnetic Snap, Anti-Midas-Touch Dwell & Scroll Inertia =====
 function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performance.now()) {
   const clamped = clampPointer(normX * window.innerWidth, normY * window.innerHeight, window.innerWidth, window.innerHeight);
 
   gazeTrail.push({ x: normX, y: normY });
   if (gazeTrail.length > 40) gazeTrail.shift();
   if (els.ecGazeCoord) els.ecGazeCoord.textContent = `${Math.round(normX * 100)}%, ${Math.round(normY * 100)}%`;
-
-  if (els.pointer) {
-    els.pointer.classList.remove("preview");
-    els.pointer.classList.add("visible");
-    els.pointer.style.left = `${clamped.x}px`;
-    els.pointer.style.top = `${clamped.y}px`;
-  }
 
   // Smooth momentum scroll inertia
   if (els.chkScrollZones?.checked) {
@@ -784,16 +833,52 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
     scrollInertia.reset();
   }
 
-  // Hit-test ALL safe interactive controls across the dashboard (skipping disabled)
+  // Hit-test ALL safe interactive controls across the dashboard (including modals & floating dock)
   const el = document.elementFromPoint(clamped.x, clamped.y);
-  const rawTarget = el?.closest?.(
-    "[data-ec-target], button.ec-action, .ec-key, .ec-target-pad, .ec-phrase-btn, .ec-predict-chip, " +
-    "button.nav-btn, button.ec-bank-tab, button#btnTheme, button#ecBtnUndo, button#ecBtnRedo, button#ecBtnRecenter, button#ecBtnPause"
-  );
-  const target = rawTarget && !rawTarget.disabled ? rawTarget : null;
+  const rawTarget = el?.closest?.(GAZE_TARGET_SELECTOR);
+  let target = rawTarget && !rawTarget.disabled ? rawTarget : null;
+  let snapped = false;
+  let ptrX = clamped.x;
+  let ptrY = clamped.y;
+
+  // Magnetic Eye Snap (26px assist for real 720p webcams — direct hit always wins)
+  if (!target && els.chkMagnetic?.checked) {
+    const scope = els.confirmModal?.classList?.contains("open") ? els.confirmModal : document;
+    const candidates = [];
+    const rects = [];
+    scope.querySelectorAll(GAZE_TARGET_SELECTOR).forEach((node) => {
+      if (node.disabled) return;
+      const r = node.getBoundingClientRect();
+      if (r.width < 12 || r.height < 12 || r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) return;
+      candidates.push(node);
+      rects.push({
+        id: node.dataset.ecTarget || node.id || node.textContent?.trim() || "btn",
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+    });
+    const match = findMagneticTarget(clamped.x, clamped.y, rects, 26);
+    if (match) {
+      target = candidates[match.index];
+      snapped = match.snapped;
+      ptrX = clamped.x * 0.45 + match.centerX * 0.55;
+      ptrY = clamped.y * 0.45 + match.centerY * 0.55;
+    }
+  }
+
+  if (els.pointer) {
+    els.pointer.classList.remove("preview");
+    els.pointer.classList.add("visible");
+    els.pointer.classList.toggle("snapped", snapped);
+    els.pointer.style.left = `${ptrX}px`;
+    els.pointer.style.top = `${ptrY}px`;
+  }
+
   const targetId = target ? (target.dataset.ecTarget || target.id || target.textContent?.trim()) : null;
 
-  document.querySelectorAll(".ec-hover").forEach((n) => n.classList.remove("ec-hover"));
+  clearHoverHighlights();
   if (target) target.classList.add("ec-hover");
 
   dwell.dwellMs = parseInt(els.rngDwell?.value || "1000", 10);
@@ -801,6 +886,10 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
   // Pause dwell only during intentional blink (smoothed saccades already break dwell naturally via target change)
   const allowDwell = trackMode === "mouse" || lastGazeState !== "BLINK";
   const dState = allowDwell ? dwell.update(targetId, now, { destructive: isDestructive }) : { progress: 0, triggered: false };
+
+  if (target && dState.progress > 0) {
+    target.style.setProperty("--ec-dwell-pct", `${Math.round(dState.progress * 100)}%`);
+  }
 
   if (els.pointerRing) {
     els.pointerRing.style.strokeDasharray = `${POINTER_CIRC}`;
@@ -824,7 +913,10 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
         osc.start(); osc.stop(ac.currentTime + 0.055);
       }
     } catch {}
+    recordHit(els);
+    target.dataset.ecByEye = "1";
     target.click();
+    delete target.dataset.ecByEye;
     const label = target.textContent?.trim() || "button";
     showNotice(els, `✓ Dwell-clicked: ${label}`);
     logEcAction(`Dwell-click → ${label}`);
@@ -833,7 +925,10 @@ function applyPointerAndInteract(els, normX, normY, avgBlink = 0, now = performa
   if (els.chkBlink?.checked && trackMode !== "mouse") {
     const bState = blinkGuard.update(avgBlink, now);
     if (bState.triggered && target) {
+      recordHit(els);
+      target.dataset.ecByEye = "1";
       target.click();
+      delete target.dataset.ecByEye;
       showNotice(els, `Blink-clicked (${bState.durationMs.toFixed(0)} ms): ${target.textContent?.trim() || "target"}`);
       logEcAction(`Blink-click → ${target.textContent?.trim() || "target"}`);
     }
@@ -1015,7 +1110,7 @@ function feedGazeTick(els, sample) {
 function initWorker(els) {
   if (!flags.useWorker || typeof Worker === "undefined") return;
   try {
-    worker = new Worker("./gaze_worker.js?v=8", { type: "module" });
+    worker = new Worker("./gaze_worker.js?v=9", { type: "module" });
     worker.onmessage = (event) => {
       const msg = event.data || {};
       if (msg.workerMs !== undefined) workerLatencyMs = msg.workerMs;
@@ -1119,13 +1214,39 @@ export function initEyeControlUI() {
   // Practice target pads
   document.querySelectorAll(".ec-target-pad").forEach((pad) => {
     pad.addEventListener("click", () => {
-      hitCount++;
-      if (els.ecHits) els.ecHits.textContent = String(hitCount);
+      if (!pad.dataset.ecByEye) recordHit(els);
       logEcAction(`Clicked ${pad.textContent?.trim()}`);
       pad.classList.add("hit");
       setTimeout(() => pad.classList.remove("hit"), 450);
     });
   });
+
+  // Copy typed message to clipboard (hands-free friendly)
+  els.btnCopy?.addEventListener("click", async () => {
+    const txt = (els.textOut?.value || "").trim();
+    if (!txt) { showNotice(els, "Message box is empty — type or pick a phrase first."); return; }
+    try {
+      await navigator.clipboard.writeText(txt);
+      showNotice(els, `✓ Copied "${txt}" to clipboard!`);
+      logEcAction(`Copied "${txt.slice(0, 28)}"`);
+    } catch {
+      els.textOut?.select();
+      document.execCommand?.("copy");
+      showNotice(els, `✓ Selected & copied "${txt}"!`);
+      logEcAction(`Copied "${txt.slice(0, 28)}"`);
+    }
+  });
+
+  // Edge scroll guide strip sync
+  els.chkScrollZones?.addEventListener("change", () => updateDockAndGuides(els));
+
+  // Floating hands-free eye-control dock
+  els.dockTop?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+  els.dockUp?.addEventListener("click", () => window.scrollBy({ top: -320, behavior: "smooth" }));
+  els.dockDown?.addEventListener("click", () => window.scrollBy({ top: 320, behavior: "smooth" }));
+  els.dockSpeak?.addEventListener("click", () => els.btnSpeak?.click());
+  els.dockCenter?.addEventListener("click", () => els.btnRecenter?.click());
+  els.dockPause?.addEventListener("click", () => els.btnPause?.click());
 
   // Add custom AAC phrase
   els.btnAddPhrase?.addEventListener("click", () => {

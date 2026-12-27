@@ -85,6 +85,12 @@ test("Eye Control visualizers, mode selector, and ECharts containers are wired",
     "ecPredictRow",
     "ecBtnUndo",
     "ecBtnRedo",
+    "ecBtnCopy",
+    "ecMagnetic",
+    "ecMiniDock",
+    "ecDockHits",
+    "ecScrollTopGuide",
+    "ecScrollBotGuide",
     "ecVoiceSel",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Missing element #${id}`);

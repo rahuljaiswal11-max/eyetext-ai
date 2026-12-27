@@ -696,3 +696,44 @@ export class BlinkClickGuard {
     return { triggered: false, holding: false, durationMs: 0 };
   }
 }
+
+/**
+ * Find the best clickable target for a gaze point (px, py) with magnetic snap radius.
+ * Direct hits win immediately; otherwise selects the nearest target within maxRadiusPx.
+ * @param {number} px
+ * @param {number} py
+ * @param {Array<{id:string, left:number, top:number, right:number, bottom:number}>} rects
+ * @param {number} [maxRadiusPx=26]
+ * @returns {{index:number, id:string, snapped:boolean, dist:number, centerX:number, centerY:number}|null}
+ */
+export function findMagneticTarget(px, py, rects = [], maxRadiusPx = 26) {
+  let best = null;
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (!r || r.right <= r.left || r.bottom <= r.top) continue;
+    const dx = px < r.left ? r.left - px : (px > r.right ? px - r.right : 0);
+    const dy = py < r.top ? r.top - py : (py > r.bottom ? py - r.bottom : 0);
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxRadiusPx) continue;
+    const direct = dist === 0;
+    const centerX = (r.left + r.right) / 2;
+    const centerY = (r.top + r.bottom) / 2;
+    const centerDist = Math.hypot(px - centerX, py - centerY);
+    if (
+      !best ||
+      (direct && !best.direct) ||
+      (direct === best.direct && (direct ? centerDist < best.centerDist : dist < best.dist))
+    ) {
+      best = { index: i, id: r.id, snapped: !direct, dist, centerX, centerY, direct, centerDist };
+    }
+  }
+  if (!best) return null;
+  return {
+    index: best.index,
+    id: best.id,
+    snapped: best.snapped,
+    dist: Number(best.dist.toFixed(2)),
+    centerX: best.centerX,
+    centerY: best.centerY,
+  };
+}

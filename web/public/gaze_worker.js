@@ -10,7 +10,7 @@ import {
   fuseGazeFeatures,
   rejectVectorOutliers,
   trimmedMedian,
-} from "./gaze_control.js?v=8";
+} from "./gaze_control.js?v=9";
 
 const calibrator = new GazeCalibrator();
 const filter = new OneEuroFilter2D({ minCutoff: 1.15, beta: 2.8, deadZone: 0.003 });
